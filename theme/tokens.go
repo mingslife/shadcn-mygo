@@ -18,7 +18,9 @@ type Tokens struct {
 	Accent, AccentForeground       ui.Color
 	Destructive                    ui.Color
 	Border, Input, Ring            ui.Color
-	Radius                         float32
+	// Sidebar is --sidebar: the column's own surface, off the content's.
+	Sidebar ui.Color
+	Radius  float32
 }
 
 var lightTokens = Tokens{
@@ -36,6 +38,7 @@ var lightTokens = Tokens{
 	Border:              OKLCH(0.922, 0, 0),
 	Input:               OKLCH(0.922, 0, 0),
 	Ring:                OKLCH(0.708, 0, 0),
+	Sidebar:             OKLCH(0.985, 0, 0),
 	Radius:              10,
 }
 
@@ -55,6 +58,7 @@ var darkTokens = Tokens{
 	Border:              OKLCH(1, 0, 0).Alpha(0.10),
 	Input:               OKLCH(1, 0, 0).Alpha(0.15),
 	Ring:                OKLCH(0.556, 0, 0),
+	Sidebar:             OKLCH(0.205, 0, 0),
 	Radius:              10,
 }
 
