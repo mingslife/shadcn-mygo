@@ -87,6 +87,7 @@ func themeOf(t *Tokens) *ui.Theme {
 		Focus:          t.Ring.Alpha(0.5),
 		FocusRingWidth: 3,
 		Scrollbar:      scrollbar,
+		TooltipDelay:   -1, // show at once, as shadcn's delayDuration=0
 		Radius:         t.Radius - 2,
 		FontSize:       14,
 	}
