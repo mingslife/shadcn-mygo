@@ -1,10 +1,11 @@
 // Package dialog is the shadcn/ui Dialog for MyGo: a modal panel over a
-// dimmed backdrop, bound to the caller's open flag. Clicking the backdrop
-// or pressing Escape sets *open to false.
+// frosted backdrop, bound to the caller's open flag. Clicking the backdrop or
+// pressing Escape sets *open to false.
 package dialog
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/internal/modal"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -15,21 +16,23 @@ type Props struct {
 	Title string
 }
 
-// Dialog shows the modal while *open, building content inside the panel.
-// It returns the panel, or the zero element while closed.
+// Dialog shows the modal while *open, building content inside the panel. The
+// panel and its frosted dim fade in over 100 ms, and fade out again when the
+// flag clears, before the dialog goes.
 func Dialog(c *ui.Context, open *bool, p Props, content func()) ui.Element {
 	tk := theme.TokensOf(c)
 	w := p.Width
 	if w == 0 {
 		w = 448
 	}
-	return ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.5))
+	return modal.Show(c, open, 0, func(panel ui.Element, away float32) {
 		panel.Width(w).MaxWidthPercent(90).Padding(24).Gap(16).
 			Radius(tk.Radius).Background(tk.Background).
 			Border(1, tk.Border).TextColor(tk.Foreground).FontSize(14).
 			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
 			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1))
+		modal.SetOpacity(panel, away)
+		modal.SetZoom(panel, away)
 		if p.Title != "" {
 			panel.Label(p.Title)
 		}

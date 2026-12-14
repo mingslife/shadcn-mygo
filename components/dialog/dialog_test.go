@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/internal/modal"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -23,5 +24,96 @@ func TestOpenShowsPanelAndEscapeCloses(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if open {
 		t.Error("Escape did not close the dialog")
+	}
+}
+
+func newHarness(t *testing.T) (*ui.Tester, *bool) {
+	t.Helper()
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Center().Children(func() {
+			if ui.Button(c, "Open").Clicked() {
+				open = true
+			}
+			Dialog(c, &open, Props{Title: "Edit profile"}, func() {
+				Header(c, "Edit profile", "Make changes here.")
+			})
+		})
+	}, 600, 400)
+	return tt, &open
+}
+
+// The dialog fades in rather than appearing at once, and fades out again after
+// it closes: over a red page, the panel shows nothing of itself on its first
+// frame, and the page shows through it halfway out.
+func TestFades(t *testing.T) {
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Box(c).Fill().Background(ui.RGB(255, 0, 0))
+		Dialog(c, &open, Props{Title: "Edit profile"}, func() {
+			Header(c, "Edit profile", "Make changes here.")
+		})
+	}, 600, 400)
+	// The panel covers the middle of the window.
+	px := func() ui.Color {
+		p := tt.Image().RGBAAt(300, 200)
+		return ui.RGB(p.R, p.G, p.B)
+	}
+	if start := px(); start.G > 60 {
+		t.Fatalf("the panel shows whole at once: %+v", start)
+	}
+	tt.Advance(2 * modal.Duration)
+	if end := px(); end.G < 250 {
+		t.Fatalf("the panel did not come to rest: %+v", end)
+	}
+	open = false
+	tt.Frame()
+	tt.Advance(modal.Duration / 2)
+	if mid := px(); mid.G < 20 || mid.G > 250 {
+		t.Errorf("the panel vanished instead of fading out: %+v", mid)
+	}
+	tt.Advance(2 * modal.Duration)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Edit profile"); ok {
+		t.Error("the dialog stays once it has faded out")
+	}
+}
+
+// The backdrop is frosted: stripes behind the dialog blur into grey, where an
+// unfrosted dim would leave them black and white.
+func TestBackdropFrosted(t *testing.T) {
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Box(c).Fill().Children(func() {
+			for i := 0; i < 25; i++ {
+				col := ui.RGB(255, 255, 255)
+				if i%2 == 0 {
+					col = ui.RGB(0, 0, 0)
+				}
+				ui.Box(c).Absolute().Left(float32(i * 8)).Top(0).Width(8).
+					FillHeight().Background(col)
+			}
+		})
+		Dialog(c, &open, Props{Width: 100, Title: "T"}, func() {})
+	}, 200, 200)
+	tt.Advance(2 * modal.Duration)
+	for _, x := range []int{20, 24} {
+		if v := tt.Image().RGBAAt(x, 100).R; v < 60 || v > 200 {
+			t.Errorf("at x=%d the stripes are not frosted: R=%d", x, v)
+		}
+	}
+}
+
+// A press on the backdrop closes the dialog.
+func TestBackdropCloses(t *testing.T) {
+	tt, open := newHarness(t)
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	tt.ClickAt(20, 380)
+	if *open {
+		t.Error("a press on the backdrop did not close the dialog")
 	}
 }
