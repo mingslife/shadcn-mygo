@@ -20,7 +20,9 @@ type Tokens struct {
 	Border, Input, Ring            ui.Color
 	// Sidebar is --sidebar: the column's own surface, off the content's.
 	Sidebar ui.Color
-	Radius  float32
+	// Chart holds --chart-1..5: the default series colors.
+	Chart  [5]ui.Color
+	Radius float32
 }
 
 var lightTokens = Tokens{
@@ -39,7 +41,14 @@ var lightTokens = Tokens{
 	Input:               OKLCH(0.922, 0, 0),
 	Ring:                OKLCH(0.708, 0, 0),
 	Sidebar:             OKLCH(0.985, 0, 0),
-	Radius:              10,
+	Chart: [5]ui.Color{
+		OKLCH(0.646, 0.222, 41.116),
+		OKLCH(0.6, 0.118, 184.704),
+		OKLCH(0.398, 0.07, 227.392),
+		OKLCH(0.828, 0.189, 84.429),
+		OKLCH(0.769, 0.188, 70.08),
+	},
+	Radius: 10,
 }
 
 var darkTokens = Tokens{
@@ -59,7 +68,14 @@ var darkTokens = Tokens{
 	Input:               OKLCH(1, 0, 0).Alpha(0.15),
 	Ring:                OKLCH(0.556, 0, 0),
 	Sidebar:             OKLCH(0.205, 0, 0),
-	Radius:              10,
+	Chart: [5]ui.Color{
+		OKLCH(0.488, 0.243, 264.376),
+		OKLCH(0.696, 0.17, 162.48),
+		OKLCH(0.769, 0.188, 70.08),
+		OKLCH(0.627, 0.265, 303.9),
+		OKLCH(0.645, 0.246, 16.439),
+	},
+	Radius: 10,
 }
 
 // Light returns a copy of the light tokens.
