@@ -1,3 +1,5 @@
+![shadcn-mygo](./.github/banner.png)
+
 # shadcn-mygo
 
 [English](README.md) | 中文
