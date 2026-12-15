@@ -1,6 +1,6 @@
 # shadcn-mygo
 
-[English](README.md) | [简体中文](README.zh.md)
+English | [中文](README.zh.md)
 
 shadcn/ui, ported to Go for [MyGo](https://github.com/egoist/mygo)'s native UI.
 
@@ -195,6 +195,10 @@ go vet ./...
 ```
 
 The components' demos and documentation live in the sibling `shadcn-mygo-website` repository: each component is demonstrated by a Go program that can be run natively (`cd catalog && go run . button/default`) or compiled to WebAssembly for the docs site.
+
+## License
+
+[MIT](LICENSE)
 
 ## Acknowledgements
 

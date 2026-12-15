@@ -1,6 +1,6 @@
 # shadcn-mygo
 
-[English](README.md) | [简体中文](README.zh.md)
+[English](README.md) | 中文
 
 将 shadcn/ui 移植到 Go，基于 [MyGo](https://github.com/egoist/mygo) 原生 UI 绘制。
 
@@ -195,6 +195,10 @@ go vet ./...
 ```
 
 组件的演示与文档位于同工作区的 `shadcn-mygo-website` 仓库：每个组件都对应一个 Go 演示程序，既可在本地原生运行（`cd catalog && go run . button/default`），也可编译为 WebAssembly 供文档站预览。
+
+## 许可证
+
+[MIT](LICENSE)
 
 ## 致谢
 
