@@ -76,7 +76,10 @@ import (
 )
 
 // Accordion
-var Accordion = accordion.Accordion
+var (
+	Accordion       = accordion.Accordion
+	AccordionSingle = accordion.Single
+)
 
 type AccordionItem = accordion.Item
 
