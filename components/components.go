@@ -97,7 +97,12 @@ const (
 )
 
 // Alert Dialog
-var AlertDialog = alertdialog.AlertDialog
+var (
+	AlertDialog     = alertdialog.AlertDialog
+	AlertDialogWith = alertdialog.With
+)
+
+type AlertDialogProps = alertdialog.Props
 
 // Aspect Ratio
 var AspectRatio = aspectratio.Box
