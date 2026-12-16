@@ -32,7 +32,9 @@ func HeaderAction(c *ui.Context, title, description string, action func()) ui.El
 	tk := theme.TokensOf(c)
 	e := ui.Column(c).Gap(4).PaddingX(16)
 	e.Children(func() {
-		row := ui.Row(c).Center()
+		// Center across only: the title stays at the leading edge, as shadcn's
+		// CardTitle, even when the row stretches to the card's width.
+		row := ui.Row(c).AlignItems(ui.Center)
 		row.Children(func() {
 			if title != "" {
 				ui.Text(c, title).FontSize(16).FontWeight(500).TextColor(tk.Foreground)
