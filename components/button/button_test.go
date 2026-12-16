@@ -134,14 +134,14 @@ func TestHeightsMatchShadcnSizes(t *testing.T) {
 		size   Size
 		height float32
 	}{
-		{SizeDefault, 36},
+		{SizeDefault, 32},
 		{SizeXS, 24},
-		{SizeSM, 32},
-		{SizeLG, 40},
-		{SizeIcon, 36},
+		{SizeSM, 28},
+		{SizeLG, 36},
+		{SizeIcon, 32},
 		{SizeIconXS, 24},
-		{SizeIconSM, 32},
-		{SizeIconLG, 40},
+		{SizeIconSM, 28},
+		{SizeIconLG, 36},
 	} {
 		h := newHarness(t, ButtonProps{Size: c.size})
 		if got := h.bounds().H; got != c.height {
@@ -153,8 +153,8 @@ func TestHeightsMatchShadcnSizes(t *testing.T) {
 func TestIconSizesAreSquare(t *testing.T) {
 	h := newHarness(t, ButtonProps{Size: SizeIcon})
 	b := h.bounds()
-	if b.W != 36 || b.H != 36 {
-		t.Errorf("icon box = %v×%v, want 36×36", b.W, b.H)
+	if b.W != 32 || b.H != 32 {
+		t.Errorf("icon box = %v×%v, want 32×32", b.W, b.H)
 	}
 }
 

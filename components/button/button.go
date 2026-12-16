@@ -129,26 +129,31 @@ type metrics struct {
 	height, paddingX, gap, fontSize, glyph, square float32
 }
 
+// metricsOf mirrors nova's cn-button-size-*: default h-8 px-2.5, xs h-6,
+// sm h-7, lg h-9; icons square.
 func metricsOf(s Size, hasIcon bool) metrics {
-	m := metrics{height: 36, paddingX: 16, gap: 8, fontSize: 14, glyph: 16}
+	m := metrics{height: 32, paddingX: 10, gap: 6, fontSize: 14, glyph: 16}
 	switch s {
 	case SizeXS:
 		m = metrics{height: 24, paddingX: 8, gap: 4, fontSize: 12, glyph: 12}
 	case SizeSM:
-		m = metrics{height: 32, paddingX: 12, gap: 6, fontSize: 14, glyph: 16}
+		m = metrics{height: 28, paddingX: 10, gap: 4, fontSize: 12.8, glyph: 14}
 	case SizeLG:
-		m = metrics{height: 40, paddingX: 24, gap: 8, fontSize: 14, glyph: 16}
+		m = metrics{height: 36, paddingX: 10, gap: 6, fontSize: 14, glyph: 16}
 	case SizeIcon:
-		m = metrics{height: 36, square: 36, gap: 8, fontSize: 14, glyph: 16}
+		m = metrics{height: 32, square: 32, gap: 6, fontSize: 14, glyph: 16}
 	case SizeIconXS:
 		m = metrics{height: 24, square: 24, gap: 4, fontSize: 12, glyph: 12}
 	case SizeIconSM:
-		m = metrics{height: 32, square: 32, gap: 6, fontSize: 14, glyph: 16}
+		m = metrics{height: 28, square: 28, gap: 4, fontSize: 12.8, glyph: 14}
 	case SizeIconLG:
-		m = metrics{height: 40, square: 40, gap: 8, fontSize: 14, glyph: 16}
+		m = metrics{height: 36, square: 36, gap: 6, fontSize: 14, glyph: 16}
 	}
 	if hasIcon && m.square == 0 {
-		m.paddingX -= 4 // has-[>svg]:px-3 / px-1.5 / px-2.5 / px-4
+		m.paddingX -= 2 // has-data-[icon=inline-*]:pl-2 / pr-2 (xs/sm: 1.5)
+		if s == SizeXS || s == SizeSM {
+			m.paddingX = 6
+		}
 	}
 	return m
 }
@@ -171,14 +176,15 @@ func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg ui.Color) {
 	page := tk.Background
 	switch v {
 	case Destructive:
-		bg = tk.Destructive
+		// nova: bg-destructive/10 text-destructive, hover /20; dark /20, hover /30.
+		a := float32(0.1)
 		if tk.Dark {
-			bg = theme.Over(page, tk.Destructive.Alpha(0.6))
+			a = 0.2
 		}
 		if s == hover {
-			bg = theme.Over(page, tk.Destructive.Alpha(0.9))
+			a += 0.1
 		}
-		return bg, ui.Transparent, ui.RGB(255, 255, 255)
+		return theme.Over(page, tk.Destructive.Alpha(a)), ui.Transparent, tk.Destructive
 	case Outline:
 		bg, border, fg = page, tk.Border, tk.Foreground
 		if tk.Dark {
