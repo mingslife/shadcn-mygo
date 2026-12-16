@@ -53,6 +53,13 @@ type phase struct {
 
 var lives = map[*bool]*phase{}
 
+// Options tunes how a modal dismisses.
+type Options struct {
+	// KeepOnOutside keeps the modal open on a press outside the panel, as
+	// shadcn's AlertDialog; Escape still closes it.
+	KeepOnOutside bool
+}
+
 // Show shows a modal while *open: a centered panel over a frosted dim, which a
 // press outside the panel or Escape closes, by clearing *open. draw styles the
 // panel, builds its content and moves it: away is 1 as the panel appears, 0 at
@@ -63,6 +70,11 @@ var lives = map[*bool]*phase{}
 // fades out carries its own overlay, and drives both with Keyframes — which
 // plays in a parent built this frame, where a Transition's Enter does not.
 func Show(c *ui.Context, open *bool, d time.Duration, draw func(panel ui.Element, away float32)) ui.Element {
+	return ShowWith(c, open, d, draw, Options{})
+}
+
+// ShowWith is Show with Options, e.g. an alert dialog that only its buttons close.
+func ShowWith(c *ui.Context, open *bool, d time.Duration, draw func(panel ui.Element, away float32), o Options) ui.Element {
 	if d <= 0 {
 		d = Duration
 	}
@@ -90,7 +102,7 @@ func Show(c *ui.Context, open *bool, d time.Duration, draw func(panel ui.Element
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Modal()
 		// The press that opens the modal landed outside the panel, so it is no
 		// dismissal on that frame.
-		if back.Clicked() && !l.opening || back.OverlayShortcut(0, ui.KeyEscape) {
+		if !o.KeepOnOutside && back.Clicked() && !l.opening || back.OverlayShortcut(0, ui.KeyEscape) {
 			*open, l.closing = false, true
 		}
 		l.opening = false
