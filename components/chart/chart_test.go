@@ -22,10 +22,11 @@ func TestBarDraws(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme.Apply(c)
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			Bar(c, months, series(), Props{})
+			Bar(c, months, series(), Props{Grid: true, Axis: true})
 		})
 	}, 480, 300)
-	for _, want := range []string{"Jan", "Apr", "500", "0"} {
+	// No y-axis value labels, as the docs' CartesianGrid demos.
+	for _, want := range []string{"Jan", "Apr"} {
 		if !tt.HasText(want) {
 			t.Errorf("axis label %q is not drawn", want)
 		}
@@ -40,7 +41,7 @@ func TestAreaDraws(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme.Apply(c)
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			Area(c, months, series(), Props{})
+			Area(c, months, series(), Props{Grid: true, Axis: true})
 		})
 	}, 480, 300)
 	if !tt.HasText("Feb") {
