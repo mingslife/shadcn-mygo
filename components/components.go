@@ -192,11 +192,16 @@ const (
 	BubbleDefault     = bubble.Default
 	BubbleSecondary   = bubble.Secondary
 	BubbleMuted       = bubble.Muted
+	BubbleTinted      = bubble.Tinted
 	BubbleOutline     = bubble.Outline
 	BubbleGhost       = bubble.Ghost
 	BubbleDestructive = bubble.Destructive
 	BubbleStart       = bubble.Start
 	BubbleEnd         = bubble.End
+	BubbleBottom      = bubble.Bottom
+	BubbleTop         = bubble.Top
+	BubbleReactionsEnd   = bubble.ReactionsEnd
+	BubbleReactionsStart = bubble.ReactionsStart
 )
 
 // Button
