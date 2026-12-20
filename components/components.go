@@ -349,7 +349,12 @@ const (
 )
 
 // Collapsible
-var Collapsible = collapsible.Collapsible
+var (
+	Collapsible    = collapsible.Collapsible
+	CollapsibleNew = collapsible.New
+)
+
+type CollapsibleParts = collapsible.Parts
 
 // Combobox
 var Combobox = combobox.Combobox
