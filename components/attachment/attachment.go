@@ -41,39 +41,65 @@ type Props struct {
 	Title       string
 	Description string
 	// Icon draws in the media box; nil shows a generic file glyph.
-	Icon  *ui.SVG
+	Icon *ui.SVG
+	// Image fills the media box, cover-cropped, as variant="image" with an
+	// <img>; it takes the place of Icon. Spinner states still spin.
+	Image ui.ImageSource
 	State State
 	Size  Size
 	// Vertical stacks the media above the content, as orientation="vertical":
 	// a 120 wide card whose media fills its width.
 	Vertical bool
-	// Removable shows the × action on hover; the click reports through
-	// Attachment's second result.
+	// Removable shows the × action at all times, as the docs; the click
+	// reports through Attachment's second result.
 	Removable bool
 	// Actions builds extra action buttons beside the × (e.g. retry or copy).
 	Actions func()
 }
 
-// Group lays the cards on a horizontally scrollable row, gap 12, as
-// AttachmentGroup.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.ScrollHorizontal(c).PaddingY(4)
-	row := ui.Row(c).Gap(12)
-	row.Children(content)
+// Group lays the cards on a horizontally scrollable, snapping row with an
+// edge fade, as AttachmentGroup: gap 12, hidden scrollbars, every card a
+// snap start, and edge fades that reveal as the row scrolls away from an
+// end. s keeps the row's scroll place across frames.
+func Group(c *ui.Context, s *ui.ScrollState, content func()) ui.Element {
+	e := ui.ScrollHorizontal(c).Padding(4, 4).Gap(12).
+		ScrollSnap(ui.SnapMandatory).Scrollbars(false).TrackScroll(s)
+	e.Children(content)
+	// scroll-fade-x: fades min(12%, 40px) wide, revealed over the first and
+	// last 96px of scroll; the end the row rests at stays crisp.
+	if w := e.Bounds().W; w > 0 {
+		size := min(0.12*w, 40) / w
+		at := func(v float32) float32 { return max(0, min(1, v)) }
+		fs := at(s.X/96) * size
+		fe := at((s.MaxX-s.X)/96) * size
+		black := ui.RGB(0, 0, 0)
+		e.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+			{Color: ui.Transparent, At: 0},
+			{Color: black, At: fs},
+			{Color: black, At: 1 - fe},
+			{Color: ui.Transparent, At: 1},
+		}})
+	}
 	return e
 }
 
-// Action draws one icon-only action button (24 square), as AttachmentAction;
-// clicked reports its press. Give label for assistive technology.
+// Action draws one icon-only action button (24 square, fully rounded), as
+// AttachmentAction; clicked reports its press. Give label for assistive
+// technology. Hover fills the circle with muted (muted/50 in dark), as the
+// ghost button's hover:bg-muted.
 func Action(c *ui.Context, icon *ui.SVG, label string) bool {
 	tk := theme.TokensOf(c)
-	x := ui.Row(c).Size(24, 24).Center().Radius(tk.Radius - 4).
+	x := ui.Row(c).Size(24, 24).Center().Radius(12).
 		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label(label)
 	if x.Hovered() {
-		x.Background(tk.Muted)
+		bg := tk.Muted
+		if tk.Dark {
+			bg = tk.Muted.Alpha(0.5)
+		}
+		x.Background(bg)
 	}
 	x.Children(func() {
-		ui.Icon(c, icon).FontSize(14).TextColor(tk.MutedForeground)
+		ui.Icon(c, icon).FontSize(12).TextColor(tk.Foreground)
 	})
 	return x.Clicked()
 }
@@ -83,23 +109,25 @@ func Action(c *ui.Context, icon *ui.SVG, label string) bool {
 // above it and take their own clicks.
 func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
-	pad, padX, media, radius := float32(8), float32(10), float32(40), tk.Radius*1.8
+	// Uniform padding on all sides, as nova's p-2 / p-1.5 / p-1 whenever a
+	// media box is present (which it always is here).
+	pad, media, radius := float32(8), float32(40), tk.Radius*1.8
 	titleSize, descSize, gap := float32(14), float32(12), float32(8)
 	switch p.Size {
 	case SizeSM:
-		pad, padX, media = 6, 8, 32
+		pad, media = 6, 32
 		titleSize = 12
 	case SizeXS:
-		pad, padX, media, radius, gap = 4, 6, 28, tk.Radius+4, 6
+		pad, media, radius, gap = 4, 28, tk.Radius+4, 6
 		titleSize = 12
 	}
 	build := ui.Column
 	if !p.Vertical {
 		build = ui.Row
 	}
-	e := build(c).AlignItems(ui.Center).Gap(gap).Padding(pad, padX).
+	e := build(c).AlignItems(ui.Center).Gap(gap).Padding(pad, pad).
 		Radius(radius).Background(tk.Background).MinWidth(160).Shrink(0).
-		Cursor(ui.CursorPointer).Focusable().Label(p.Title)
+		Cursor(ui.CursorPointer).Focusable().Label(p.Title).SnapAlignX(ui.Start)
 	if p.Vertical {
 		e.Width(120).MinWidth(0).AlignItems(ui.Start)
 	}
@@ -129,6 +157,9 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 		} else {
 			m = m.Size(media, media)
 		}
+		if p.Image != nil {
+			m.Clip()
+		}
 		iconColor := tk.Foreground
 		if p.State == Error {
 			m.Background(tk.Destructive.Alpha(0.1))
@@ -139,15 +170,19 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 			case Uploading, Processing:
 				spinner.Spinner(c)
 			default:
-				icon := p.Icon
-				if icon == nil {
-					icon = fileIcon
+				if p.Image != nil {
+					ui.Image(c, p.Image).Fill().Fit(ui.Cover)
+				} else {
+					icon := p.Icon
+					if icon == nil {
+						icon = fileIcon
+					}
+					glyph := float32(16)
+					if p.Vertical {
+						glyph = 24
+					}
+					ui.Icon(c, icon).FontSize(glyph).TextColor(iconColor)
 				}
-				glyph := float32(16)
-				if p.Vertical {
-					glyph = 24
-				}
-				ui.Icon(c, icon).FontSize(glyph).TextColor(iconColor)
 			}
 		})
 		col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
@@ -172,11 +207,27 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 					TextColor(dc)
 			}
 		})
-		if p.Actions != nil {
-			ui.Row(c).Gap(4).Shrink(0).Children(p.Actions)
-		}
-		if p.Removable && e.Hovered() {
-			removed = Action(c, xIcon, "Remove")
+		if p.Vertical {
+			// Vertical: the actions overlay the media's top-right corner,
+			// as nova's cn-attachment-actions (absolute top-3 right-3,
+			// gap-1, above the trigger).
+			if p.Actions != nil || p.Removable {
+				ui.Row(c).Gap(4).Shrink(0).Absolute().Top(12).Right(12).Children(func() {
+					if p.Actions != nil {
+						p.Actions()
+					}
+					if p.Removable {
+						removed = Action(c, xIcon, "Remove")
+					}
+				})
+			}
+		} else {
+			if p.Actions != nil {
+				ui.Row(c).Gap(4).Shrink(0).Children(p.Actions)
+			}
+			if p.Removable {
+				removed = Action(c, xIcon, "Remove")
+			}
 		}
 	})
 	return e, removed
@@ -207,13 +258,15 @@ func shimmerTitle(c *ui.Context, tk *theme.Tokens, title func() ui.Element) {
 			hi = title().TextColor(tk.Foreground).Absolute().Left(0).Top(0)
 		}
 		t := hi.Keyframes("shimmer", shimmerFrames, shimmerOptions)
-		// The band is ~90 DIP wide (3ch + 40px), crossing in 2 s.
+		// The band is ~90 DIP wide (3ch + 40px), crossing in 2 s. It leans
+		// 20° like shadcn's shimmer: calc(90deg + var(--shimmer-angle)),
+		// whose --shimmer-angle defaults to 20deg.
 		center := -0.3 + 1.6*t
 		clamp := func(v float32) float32 { return max(0, min(1, v)) }
 		black := ui.RGB(0, 0, 0)
 		half := ui.RGBA(0, 0, 0, 0.5)
 		if tk.Dark {
-			hi.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+			hi.MaskLinearGradient(ui.LinearGradient{Angle: 110, Stops: []ui.GradientStop{
 				{Color: ui.Transparent, At: clamp(center - 0.3)},
 				{Color: half, At: clamp(center - 0.15)},
 				{Color: black, At: clamp(center)},
@@ -221,7 +274,7 @@ func shimmerTitle(c *ui.Context, tk *theme.Tokens, title func() ui.Element) {
 				{Color: ui.Transparent, At: clamp(center + 0.3)},
 			}})
 		} else {
-			hi.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+			hi.MaskLinearGradient(ui.LinearGradient{Angle: 110, Stops: []ui.GradientStop{
 				{Color: black, At: 0},
 				{Color: black, At: clamp(center - 0.3)},
 				{Color: half, At: clamp(center - 0.15)},
