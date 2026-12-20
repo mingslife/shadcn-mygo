@@ -174,6 +174,8 @@ var Breadcrumb = breadcrumb.Breadcrumb
 
 type BreadcrumbItem = breadcrumb.Item
 
+type BreadcrumbProps = breadcrumb.Props
+
 // Bubble
 var (
 	Bubble      = bubble.Bubble
