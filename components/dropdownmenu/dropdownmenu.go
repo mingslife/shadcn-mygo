@@ -13,6 +13,9 @@ import (
 type Props struct {
 	// Width sets the panel width; 0 fits the content, at least 128.
 	Width float32
+	// AlignEnd anchors the panel's end edge to the trigger's end edge, as
+	// DropdownMenuContent align="end"; the default aligns the start edges.
+	AlignEnd bool
 }
 
 var entrance = ui.ElementTransition{
@@ -47,6 +50,9 @@ func Menu(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()
 			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
 			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1)).
 			Transition(entrance)
+		if p.AlignEnd {
+			panel.AttachTo(trigger, ui.AnchorBottomRight, ui.AnchorTopRight)
+		}
 		panel.Children(content)
 	})
 }
@@ -128,22 +134,69 @@ func CheckItem(c *ui.Context, label string, checked bool) (ui.Element, bool) {
 	return row, row.Clicked()
 }
 
+// subGrace is the hover-intent grace after the pointer leaves the row and
+// the panel, so it can cross the gap between them without the panel closing.
+const subGrace = 300 * time.Millisecond
+
+// subState holds one SubMenu's hover intent, keyed by its *open so each
+// caller's state variable keeps its own.
+type subState struct {
+	leave        time.Time
+	panelHovered bool
+	// suppress holds a click-closed panel shut while the pointer stays on
+	// the row, until it leaves and comes back.
+	suppress bool
+}
+
+var subs = map[*bool]*subState{}
+
 // SubMenu draws the row that opens content in a panel to its right, while
-// *open: on hover, as shadcn's menus, and on a click, which toggles it. It
-// stays open until the row is clicked again, a press lands elsewhere, or
-// Escape closes it, so that the pointer can cross the gap into the panel.
+// *open: on hover, as shadcn's menus, and on a click, which toggles it. The
+// panel closes again a grace after the pointer leaves both the row and the
+// panel, or at once on a press elsewhere or Escape.
 func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element {
 	tk := theme.TokensOf(c)
+	st := subs[open]
+	if st == nil {
+		st = &subState{}
+		subs[open] = st
+	}
 	row := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6).Radius(tk.Radius - 4).
 		Cursor(ui.CursorPointer).Shrink(0).FillWidth()
 	// The click decides first: a hover on the frame of the click must not
-	// reopen what the click just closed.
+	// reopen what the click just closed. The panel's hover is the previous
+	// frame's, read while it builds below; a frame of lag is well inside the
+	// grace.
 	clicked := row.Clicked()
 	switch {
 	case clicked:
 		*open = !*open
-	case row.Hovered():
-		*open = true
+		st.suppress = !*open
+		st.leave = time.Time{}
+	case row.Hovered() || st.panelHovered:
+		if !st.suppress {
+			*open = true
+			st.leave = time.Time{}
+		}
+	case *open:
+		if st.leave.IsZero() {
+			st.leave = c.Now().Add(subGrace)
+		}
+		if !c.Now().Before(st.leave) {
+			*open = false
+			st.leave = time.Time{}
+		} else {
+			// Keep frames coming until the grace decides, on demand-driven
+			// surfaces too.
+			c.Invalidate()
+		}
+	default:
+		if !st.suppress {
+			delete(subs, open)
+		}
+	}
+	if !row.Hovered() {
+		st.suppress = false
 	}
 	fg := tk.Foreground
 	if *open {
@@ -155,6 +208,7 @@ func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element
 		ui.Icon(c, chevronRight).FontSize(16).TextColor(fg)
 	})
 	ui.PopoverBase(c, row, open, func(panel ui.Element) {
+		st.panelHovered = panel.Hovered()
 		panel.AttachTo(row, ui.AnchorRight, ui.AnchorLeft).MinWidth(128)
 		panel.Gap(2).Padding(4).Radius(tk.Radius).
 			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).

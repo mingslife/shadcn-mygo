@@ -102,11 +102,21 @@ func TestSubMenu(t *testing.T) {
 	if !ok {
 		t.Fatal("the submenu's row is not shown")
 	}
+	// The pointer rests on the row, so hover opens first; the click toggles
+	// it shut, and a second click opens it again.
 	if err := h.tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
+	h.tt.Frame()
+	if h.tools {
+		t.Fatal("clicking the hover-open row did not close the submenu")
+	}
+	if err := h.tt.Click("More Tools"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
 	if !h.tools {
-		t.Fatal("clicking the row did not open the submenu")
+		t.Fatal("clicking the row again did not open the submenu")
 	}
 	sub, ok := h.tt.Find("Save Page…")
 	if !ok {

@@ -101,9 +101,9 @@ func TestDefaultHoverFadesTo90Percent(t *testing.T) {
 	h.tt.Move(x, y)
 	h.tt.Advance(time.Second)
 	lt := theme.Light()
-	want := theme.Over(lt.Background, lt.Primary.Alpha(0.9))
+	want := theme.Over(lt.Background, lt.Primary.Alpha(0.8))
 	if got := h.fill(); !near(got, want) {
-		t.Errorf("hover fill = %+v, want primary/90 over background %+v", got, want)
+		t.Errorf("hover fill = %+v, want primary/80 over background %+v", got, want)
 	}
 }
 
@@ -112,20 +112,20 @@ func TestGhostHoverPaintsAccent(t *testing.T) {
 	x, y := h.center()
 	h.tt.Move(x, y)
 	h.tt.Advance(time.Second)
-	if got, want := h.fill(), theme.Light().Accent; !near(got, want) {
-		t.Errorf("ghost hover = %+v, want Accent %+v", got, want)
+	if got, want := h.fill(), theme.Light().Muted; !near(got, want) {
+		t.Errorf("ghost hover = %+v, want Muted %+v", got, want)
 	}
 }
 
-func TestSecondaryHoverFadesTo80Percent(t *testing.T) {
+func TestSecondaryHoverMixesForeground(t *testing.T) {
 	h := newHarness(t, ButtonProps{Variant: Secondary})
 	x, y := h.center()
 	h.tt.Move(x, y)
 	h.tt.Advance(time.Second)
 	lt := theme.Light()
-	want := theme.Over(lt.Background, lt.Secondary.Alpha(0.8))
+	want := lt.Secondary.MixOklab(lt.Foreground, 0.05)
 	if got := h.fill(); !near(got, want) {
-		t.Errorf("secondary hover = %+v, want secondary/80 %+v", got, want)
+		t.Errorf("secondary hover = %+v, want secondary mixed with foreground 5%% %+v", got, want)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/spinner"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -47,14 +48,23 @@ type ButtonProps struct {
 	// Size sets the height (24, 32, 36 or 40), padding and font size; the
 	// Icon sizes are square boxes for a lone icon.
 	Size Size
-	// Icon draws a leading SVG at 16px (12px for XS), shrinking the padding
-	// as shadcn's has-[>svg] rules do.
+	// Icon draws an SVG at the size's glyph (16px default, 12px for XS),
+	// shrinking the padding on its side as shadcn's data-icon rules do.
 	Icon *ui.SVG
+	// IconEnd places Icon after the label instead of before it.
+	IconEnd bool
+	// Spinner draws the rotating loading arc in the text color; SpinnerEnd
+	// places it after the label.
+	Spinner    bool
+	SpinnerEnd bool
 	// Disabled fades the button to 50% and stops it responding.
 	Disabled bool
 	// Title names the button for assistive technology; set it for icon-only
 	// buttons, which have no label to name them.
 	Title string
+	// Href opens the url when the button is clicked, as buttonVariants on a
+	// plain <a>.
+	Href string
 }
 
 // Button draws a shadcn button with label and reports events on the returned
@@ -67,13 +77,22 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 // (ui.MenuBase), the look of Button with label — the asChild escape hatch.
 func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.Element {
 	tk := theme.TokensOf(c)
-	m := metricsOf(p.Size, p.Icon != nil)
+	m := metricsOf(p.Size)
+	start := (p.Icon != nil && !p.IconEnd) || (p.Spinner && !p.SpinnerEnd)
+	end := (p.Icon != nil && p.IconEnd) || (p.Spinner && p.SpinnerEnd)
+	pl, pr := m.paddingX, m.paddingX
+	if start {
+		pl = m.iconPadding
+	}
+	if end {
+		pr = m.iconPadding
+	}
 
-	b.Height(m.height).PaddingX(m.paddingX).Gap(m.gap).Radius(tk.Radius - 2).
+	b.Height(m.height).Padding(0, pr, 0, pl).Gap(m.gap).Radius(tk.Radius - 2).
 		FontSize(m.fontSize).FontWeight(500).
 		Cursor(ui.CursorPointer).FocusRing(false).Transition(transition)
 	if m.square > 0 {
-		b.Width(m.square).PaddingX(0)
+		b.Width(m.square).Padding(0)
 	}
 	if p.Title != "" {
 		b.Label(p.Title)
@@ -82,15 +101,20 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
 	state := stateOf(b)
 	if p.Disabled {
 		state = rest
-		b.Disabled(true).Opacity(0.5)
+		// Disabled already dims by half on its own; turn that off and fade
+		// the button as one group, as CSS disabled:opacity-50 does.
+		b.Disabled(true).DimDisabled(false).Opacity(0.5)
 	}
 	bg, border, fg := colors(tk, p.Variant, state)
 	b.Background(bg).TextColor(fg)
 	if p.Variant == Outline {
-		b.Border(1, border).Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.05)) // shadow-xs
+		b.Border(1, border)
 	}
-	if p.Variant == Link && state != rest {
-		b.Underline()
+	if b.Pressed() && !p.Disabled {
+		b.Translate(0, 1) // active:translate-y-px
+	}
+	if p.Href != "" && b.Clicked() {
+		c.OpenURL(p.Href)
 	}
 	if b.FocusVisible() && !p.Disabled {
 		// Keyboard focus only, as CSS :focus-visible: a mouse click focuses
@@ -108,13 +132,26 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
 		}
 	}
 
+	slot := func(atEnd bool) {
+		if p.Spinner && p.SpinnerEnd == atEnd {
+			sp := spinner.Spinner(c)
+			sp.FontSize(m.glyph).TextColor(fg)
+		} else if p.Icon != nil && p.IconEnd == atEnd {
+			ui.Icon(c, p.Icon).FontSize(m.glyph).TextColor(fg)
+		}
+	}
 	b.Children(func() {
-		if p.Icon != nil {
-			ui.Icon(c, p.Icon).FontSize(m.glyph)
-		}
+		slot(false)
 		if label != "" {
-			ui.Text(c, label).SingleLine()
+			t := ui.Text(c, label).SingleLine()
+			if p.Variant == Link {
+				t.UnderlineOffset(4)
+				if state != rest {
+					t.Underline()
+				}
+			}
 		}
+		slot(true)
 	})
 	return b
 }
@@ -126,20 +163,21 @@ var transition = ui.ElementTransition{
 }
 
 type metrics struct {
-	height, paddingX, gap, fontSize, glyph, square float32
+	height, paddingX, iconPadding, gap, fontSize, glyph, square float32
 }
 
 // metricsOf mirrors nova's cn-button-size-*: default h-8 px-2.5, xs h-6,
-// sm h-7, lg h-9; icons square.
-func metricsOf(s Size, hasIcon bool) metrics {
-	m := metrics{height: 32, paddingX: 10, gap: 6, fontSize: 14, glyph: 16}
+// sm h-7, lg h-9; icons square. iconPadding is the has-data-[icon=inline-*]
+// side padding (pl-2 / pr-2, xs/sm: 1.5).
+func metricsOf(s Size) metrics {
+	m := metrics{height: 32, paddingX: 10, iconPadding: 8, gap: 6, fontSize: 14, glyph: 16}
 	switch s {
 	case SizeXS:
-		m = metrics{height: 24, paddingX: 8, gap: 4, fontSize: 12, glyph: 12}
+		m = metrics{height: 24, paddingX: 8, iconPadding: 6, gap: 4, fontSize: 12, glyph: 12}
 	case SizeSM:
-		m = metrics{height: 28, paddingX: 10, gap: 4, fontSize: 12.8, glyph: 14}
+		m = metrics{height: 28, paddingX: 10, iconPadding: 6, gap: 4, fontSize: 12.8, glyph: 14}
 	case SizeLG:
-		m = metrics{height: 36, paddingX: 10, gap: 6, fontSize: 14, glyph: 16}
+		m = metrics{height: 36, paddingX: 10, iconPadding: 8, gap: 6, fontSize: 14, glyph: 16}
 	case SizeIcon:
 		m = metrics{height: 32, square: 32, gap: 6, fontSize: 14, glyph: 16}
 	case SizeIconXS:
@@ -148,12 +186,6 @@ func metricsOf(s Size, hasIcon bool) metrics {
 		m = metrics{height: 28, square: 28, gap: 4, fontSize: 12.8, glyph: 14}
 	case SizeIconLG:
 		m = metrics{height: 36, square: 36, gap: 6, fontSize: 14, glyph: 16}
-	}
-	if hasIcon && m.square == 0 {
-		m.paddingX -= 2 // has-data-[icon=inline-*]:pl-2 / pr-2 (xs/sm: 1.5)
-		if s == SizeXS || s == SizeSM {
-			m.paddingX = 6
-		}
 	}
 	return m
 }
@@ -191,7 +223,7 @@ func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg ui.Color) {
 			bg, border = theme.Over(page, tk.Input.Alpha(0.3)), tk.Input
 		}
 		if s == hover {
-			bg, fg = tk.Accent, tk.AccentForeground
+			bg = tk.Muted
 			if tk.Dark {
 				bg = theme.Over(page, tk.Input.Alpha(0.5))
 			}
@@ -200,16 +232,16 @@ func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg ui.Color) {
 	case Secondary:
 		bg = tk.Secondary
 		if s == hover {
-			bg = theme.Over(page, tk.Secondary.Alpha(0.8))
+			bg = tk.Secondary.MixOklab(tk.Foreground, 0.05)
 		}
 		return bg, ui.Transparent, tk.SecondaryForeground
 	case Ghost:
 		if s == hover {
-			bg = tk.Accent
+			bg = tk.Muted
 			if tk.Dark {
-				bg = theme.Over(page, tk.Accent.Alpha(0.5))
+				bg = tk.Muted.Alpha(0.5)
 			}
-			return bg, ui.Transparent, tk.AccentForeground
+			return bg, ui.Transparent, tk.Foreground
 		}
 		return ui.Transparent, ui.Transparent, tk.Foreground
 	case Link:
@@ -217,7 +249,7 @@ func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg ui.Color) {
 	default:
 		bg = tk.Primary
 		if s == hover {
-			bg = theme.Over(page, tk.Primary.Alpha(0.9))
+			bg = theme.Over(page, tk.Primary.Alpha(0.8))
 		}
 		return bg, ui.Transparent, tk.PrimaryForeground
 	}
