@@ -7,8 +7,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
+
+// themeRTL reports whether the subtree being built goes right to left.
+func themeRTL(c *ui.Context) bool { return direction.RTL(c) }
 
 type Props struct {
 	// Width sets the panel width; 0 fits the content, at least 128.
@@ -203,13 +207,22 @@ func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element
 		row.Background(tk.Accent)
 		fg = tk.AccentForeground
 	}
+	rtl := themeRTL(c)
 	row.Children(func() {
 		ui.Text(c, label).SingleLine().Grow(1).FontSize(14).TextColor(fg)
-		ui.Icon(c, chevronRight).FontSize(16).TextColor(fg)
+		chev := ui.Icon(c, chevronRight).FontSize(16).TextColor(fg)
+		if rtl {
+			chev.Rotate(180)
+		}
 	})
 	ui.PopoverBase(c, row, open, func(panel ui.Element) {
 		st.panelHovered = panel.Hovered()
-		panel.AttachTo(row, ui.AnchorRight, ui.AnchorLeft).MinWidth(128)
+		if rtl {
+			panel.AttachTo(row, ui.AnchorLeft, ui.AnchorRight)
+		} else {
+			panel.AttachTo(row, ui.AnchorRight, ui.AnchorLeft)
+		}
+		panel.MinWidth(128)
 		panel.Gap(2).Padding(4).Radius(tk.Radius).
 			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
 			Border(1, tk.Foreground.Alpha(0.1)).

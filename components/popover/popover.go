@@ -14,6 +14,10 @@ type Props struct {
 	Width float32
 	// Align places the panel at the trigger's Start (default) or End.
 	Align ui.Align
+	// Radius overrides the panel corner radius; 0 takes the theme's.
+	Radius float32
+	// Padding overrides the panel padding; 0 takes the default 10.
+	Padding float32
 }
 
 var entrance = ui.ElementTransition{
@@ -38,7 +42,14 @@ func Popover(c *ui.Context, anchor ui.Element, open *bool, p Props, content func
 		if p.Align == ui.End {
 			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
-		panel.Gap(10).Padding(10).Radius(tk.Radius).
+		radius, pad := tk.Radius, float32(10)
+		if p.Radius > 0 {
+			radius = p.Radius
+		}
+		if p.Padding > 0 {
+			pad = p.Padding
+		}
+		panel.Gap(10).Padding(pad).Radius(radius).
 			Background(tk.Background).TextColor(tk.Foreground).
 			Border(1, tk.Foreground.Alpha(0.1)).FontSize(14).
 			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).

@@ -11,6 +11,9 @@ import (
 type Props struct {
 	// Options lists the choices in order.
 	Options []string
+	// Labels, parallel to Options, adds a muted trailing label to each
+	// choice in the popup, as "$ US Dollar"; the trigger keeps the option.
+	Labels []string
 	// Placeholder shows when *selected is empty.
 	Placeholder string
 	// Width sets the trigger width; 0 fits the content, at least 160.
@@ -72,7 +75,7 @@ func Select(c *ui.Context, selected *string, p Props) ui.Element {
 			// max-h-(--available-height) overflow-y-auto.
 			list := ui.Scroll(c).Gap(2).MinWidth(136).MaxHeight(280)
 			list.Children(func() {
-				for _, opt := range p.Options {
+				for i, opt := range p.Options {
 					item := sel.Item(opt).Padding(6, 8).Radius(tk.Radius - 4).
 						Cursor(ui.CursorPointer)
 					fg := tk.Foreground
@@ -81,7 +84,12 @@ func Select(c *ui.Context, selected *string, p Props) ui.Element {
 						fg = tk.AccentForeground
 					}
 					item.Children(func() {
-						ui.Text(c, opt).SingleLine().FontSize(14).TextColor(fg)
+						ui.Row(c).Gap(4).Center().Children(func() {
+							ui.Text(c, opt).SingleLine().FontSize(14).TextColor(fg)
+							if i < len(p.Labels) && p.Labels[i] != "" {
+								ui.Text(c, p.Labels[i]).SingleLine().FontSize(14).TextColor(tk.MutedForeground)
+							}
+						})
 					})
 				}
 			})
