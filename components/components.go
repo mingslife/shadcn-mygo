@@ -189,17 +189,17 @@ type (
 )
 
 const (
-	BubbleDefault     = bubble.Default
-	BubbleSecondary   = bubble.Secondary
-	BubbleMuted       = bubble.Muted
-	BubbleTinted      = bubble.Tinted
-	BubbleOutline     = bubble.Outline
-	BubbleGhost       = bubble.Ghost
-	BubbleDestructive = bubble.Destructive
-	BubbleStart       = bubble.Start
-	BubbleEnd         = bubble.End
-	BubbleBottom      = bubble.Bottom
-	BubbleTop         = bubble.Top
+	BubbleDefault        = bubble.Default
+	BubbleSecondary      = bubble.Secondary
+	BubbleMuted          = bubble.Muted
+	BubbleTinted         = bubble.Tinted
+	BubbleOutline        = bubble.Outline
+	BubbleGhost          = bubble.Ghost
+	BubbleDestructive    = bubble.Destructive
+	BubbleStart          = bubble.Start
+	BubbleEnd            = bubble.End
+	BubbleBottom         = bubble.Bottom
+	BubbleTop            = bubble.Top
 	BubbleReactionsEnd   = bubble.ReactionsEnd
 	BubbleReactionsStart = bubble.ReactionsStart
 )
@@ -275,13 +275,18 @@ const (
 // Card
 var (
 	Card              = card.Card
+	CardWith          = card.With
 	CardHeader        = card.Header
 	CardHeaderAction  = card.HeaderAction
 	CardContent       = card.Content
+	CardContentEdge   = card.ContentEdge
 	CardFooter        = card.Footer
 	CardWithFooter    = card.WithFooter
 	CardFooterCorners = card.FooterCorners
+	CardSpacingOf     = card.SpacingOf
 )
+
+type CardProps = card.Props
 
 // Carousel
 var (
