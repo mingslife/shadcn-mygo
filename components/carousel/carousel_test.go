@@ -76,3 +76,31 @@ func TestSlideShown(t *testing.T) {
 		t.Fatalf("Slide Two at x=%v, outside the viewport", two.X)
 	}
 }
+
+// A press drags the track with the pointer; letting go snaps to the
+// nearest slide, as Embla's swipe.
+func TestDragSnaps(t *testing.T) {
+	index := 0
+	tt := harness(&index)
+	tt.Advance(100 * time.Millisecond)
+	// Drag left across most of the viewport: the next slide comes in.
+	tt.Press(400, 130)
+	for x := 400; x >= 180; x -= 20 {
+		tt.Move(float32(x), 130)
+		tt.Frame()
+	}
+	tt.Release(180, 130)
+	tt.Advance(400 * time.Millisecond)
+	if index != 1 {
+		t.Fatalf("a full drag left the index at %d, want 1", index)
+	}
+	// A short drag snaps back to the shown slide.
+	tt.Press(300, 130)
+	tt.Move(260, 130)
+	tt.Frame()
+	tt.Release(260, 130)
+	tt.Advance(400 * time.Millisecond)
+	if index != 1 {
+		t.Fatalf("a short drag moved the index to %d, want 1", index)
+	}
+}
