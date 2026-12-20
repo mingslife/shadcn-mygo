@@ -263,6 +263,15 @@ var Calendar = calendar.Calendar
 
 type CalendarProps = calendar.Props
 
+type CalendarDropdownState = calendar.DropdownState
+
+const (
+	CalendarSingle   = calendar.Single
+	CalendarRange    = calendar.Range
+	CalendarLabel    = calendar.Label
+	CalendarDropdown = calendar.Dropdown
+)
+
 // Card
 var (
 	Card              = card.Card
@@ -441,6 +450,7 @@ var (
 	InputGroup     = inputgroup.InputGroup
 	InputGroupText = inputgroup.Text
 	InputGroupIcon = inputgroup.Icon
+	InputGroupTime = inputgroup.TimeInput
 )
 
 type InputGroupProps = inputgroup.Props

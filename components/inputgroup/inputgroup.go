@@ -4,6 +4,8 @@
 package inputgroup
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -24,6 +26,53 @@ type Props struct {
 
 // InputGroup draws the row around *value.
 func InputGroup(c *ui.Context, value *string, p Props) ui.Element {
+	return group(c, p, func() ui.Element {
+		tk := theme.TokensOf(c)
+		field := ui.TextInputBase(c, value).Height(30).
+			Padding(0, fieldPad(p, false), 0, fieldPad(p, true)).Grow(1).
+			FontSize(14).TextColor(tk.Foreground).FocusRing(false).
+			Border(0, ui.Transparent).Background(ui.Transparent)
+		if p.Placeholder != "" {
+			field.Placeholder(p.Placeholder)
+		}
+		if p.Disabled {
+			field.Disabled(true)
+		}
+		return field
+	})
+}
+
+// TimeInput draws the row around ui.TimeInput's segmented time-of-day
+// field: hours and minutes take the focus and step on their own, so editing
+// never touches the separator. MyGo's field has no seconds segment; the
+// seconds of *tm are kept untouched.
+func TimeInput(c *ui.Context, tm *time.Time, p Props) ui.Element {
+	return group(c, p, func() ui.Element {
+		tk := theme.TokensOf(c)
+		field := ui.TimeInput(c, tm).Height(30).
+			Padding(0, fieldPad(p, false), 0, fieldPad(p, true)).Grow(1).
+			FontSize(14).TextColor(tk.Foreground).FocusRing(false).
+			Border(0, ui.Transparent).Background(ui.Transparent)
+		if p.Disabled {
+			field.Disabled(true)
+		}
+		return field
+	})
+}
+
+// fieldPad mirrors cn-input-group: the input's padding on an addon's side
+// shrinks to 6 (pl-1.5 / pr-1.5), the free side keeps 10.
+func fieldPad(p Props, start bool) float32 {
+	if start && p.Start != nil {
+		return 6
+	}
+	if !start && p.End != nil {
+		return 6
+	}
+	return 10
+}
+
+func group(c *ui.Context, p Props, field func() ui.Element) ui.Element {
 	tk := theme.TokensOf(c)
 	bg := ui.Transparent
 	if tk.Dark {
@@ -43,20 +92,11 @@ func InputGroup(c *ui.Context, value *string, p Props) ui.Element {
 	focused := false
 	row.Children(func() {
 		if p.Start != nil {
-			addon(c, p.Start)
+			addon(c, p.Start, true)
 		}
-		field := ui.TextInputBase(c, value).Height(30).PaddingX(10).Grow(1).
-			FontSize(14).TextColor(tk.Foreground).FocusRing(false).
-			Border(0, ui.Transparent).Background(ui.Transparent)
-		if p.Placeholder != "" {
-			field.Placeholder(p.Placeholder)
-		}
-		if p.Disabled {
-			field.Disabled(true)
-		}
-		focused = field.Focused()
+		focused = field().FocusWithin()
 		if p.End != nil {
-			addon(c, p.End)
+			addon(c, p.End, false)
 		}
 	})
 
@@ -73,8 +113,14 @@ func InputGroup(c *ui.Context, value *string, p Props) ui.Element {
 	return row
 }
 
-func addon(c *ui.Context, content func()) {
-	e := ui.Row(c).Center().Gap(8).PaddingX(8).Shrink(0)
+// addon pads only its outer edge: pl-2 at the start, pr-2 at the end, as
+// cn-input-group-addon-align-inline-*.
+func addon(c *ui.Context, content func(), start bool) {
+	pad := []float32{0, 8, 0, 0}
+	if start {
+		pad = []float32{0, 0, 0, 8}
+	}
+	e := ui.Row(c).Center().Gap(8).Padding(pad...).Shrink(0)
 	e.Children(func() {
 		inner := ui.Row(c).Center().Gap(8)
 		inner.Children(content)
