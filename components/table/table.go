@@ -27,10 +27,10 @@ func Table(c *ui.Context, p Props, content func()) ui.Element {
 	return e
 }
 
-// Header opens the header rows; their cells are HeaderCell.
+// Header opens the header rows; their cells are HeaderCell. The rows draw
+// their own rule below, as the docs' [&_tr]:border-b.
 func Header(c *ui.Context, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).Shrink(0).BorderWidth(0, 0, 1, 0).BorderColor(tk.Border)
+	e := ui.Column(c).Shrink(0)
 	e.Children(content)
 	return e
 }
@@ -42,33 +42,35 @@ func Body(c *ui.Context, content func()) ui.Element {
 	return e
 }
 
-// Footer opens a muted row of totals, with a rule above and the medium weight.
+// Footer opens a muted row of totals with the medium weight. The last body
+// row's rule separates it — no border of its own, which would double the line.
 func Footer(c *ui.Context, content func()) ui.Element {
 	tk := theme.TokensOf(c)
 	e := ui.Row(c).AlignItems(ui.Center).Grow(1).Shrink(0).
-		Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5))).
-		BorderWidth(1, 0, 0, 0).BorderColor(tk.Border)
+		Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))
 	e.Children(content)
 	return e
 }
 
-// Row draws a row; cells and header cells go inside it. Selected fills it with
-// the muted color, and SelectedRow draws a row that a click selects.
+// Row draws a row; cells and header cells go inside it. A hover washes it
+// muted/50, as the docs' hover:bg-muted/50; SelectedRow fills a chosen row
+// with the muted color.
 func Row(c *ui.Context, content func()) ui.Element {
+	return SelectedRow(c, false, content)
+}
+
+// SelectedRow is Row filled with the muted color when selected, as
+// data-state=selected; unselected rows wash on hover.
+func SelectedRow(c *ui.Context, selected bool, content func()) ui.Element {
 	tk := theme.TokensOf(c)
 	e := ui.Row(c).AlignItems(ui.Center).FillWidth().Shrink(0).
 		BorderWidth(0, 0, 1, 0).BorderColor(tk.Border)
-	e.Children(content)
-	return e
-}
-
-// SelectedRow is Row filled with the muted color, as a chosen row.
-func SelectedRow(c *ui.Context, selected bool, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := Row(c, content)
 	if selected {
 		e.Background(tk.Muted)
+	} else if e.Hovered() {
+		e.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))
 	}
+	e.Children(content)
 	return e
 }
 
@@ -78,15 +80,17 @@ func HeaderCell(c *ui.Context, label string) ui.Element {
 	e := ui.Row(c).AlignItems(ui.Center).Height(40).PaddingX(8).Shrink(0).Grow(1)
 	e.Children(func() {
 		ui.Text(c, label).SingleLine().FontSize(14).FontWeight(500).
-			TextColor(tk.Foreground)
+			FixedLineHeight(20).TextColor(tk.Foreground)
 	})
 	return e
 }
 
-// Cell draws a body cell, 8 of padding all round.
+// Cell draws a body cell, 8 of padding all round over a 20px line, so the
+// row stands 37 tall with its rule, as the docs' table.
 func Cell(c *ui.Context, label string) ui.Element {
 	return CellElement(c, func() {
-		ui.Text(c, label).SingleLine().FontSize(14).TextColor(theme.TokensOf(c).Foreground)
+		ui.Text(c, label).SingleLine().FontSize(14).FixedLineHeight(20).
+			TextColor(theme.TokensOf(c).Foreground)
 	})
 }
 
