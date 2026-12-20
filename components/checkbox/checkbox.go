@@ -75,23 +75,118 @@ func Checkbox(c *ui.Context, checked *bool, p Props) ui.Element {
 	return e
 }
 
+// LabelProps composes the text beside the box, as the docs' Field with
+// FieldLabel and FieldDescription.
+type LabelProps struct {
+	Label string
+	// Description is muted helper text under the label.
+	Description string
+	// Normal weights the label 400, as font-normal on the docs' group.
+	Normal bool
+	// Card frames the row as the docs' FieldLabel wrapping a Field:
+	// rounded border, hover wash, primary tint when checked; clicking
+	// anywhere on it toggles.
+	Card bool
+}
+
 // WithLabel draws the box followed by a clickable text label, as an HTML
 // label wrapping its input: clicking the text toggles *checked too.
 func WithLabel(c *ui.Context, checked *bool, label string, p Props) ui.Element {
-	row := ui.Row(c).Gap(8).Center().Cursor(ui.CursorPointer).Shrink(0)
-	if p.Disabled {
-		row.Opacity(0.5)
+	return With(c, checked, LabelProps{Label: label}, p)
+}
+
+// With draws the box beside a label and optional description; the label
+// click toggles as htmlFor does, and Card makes the whole frame clickable.
+func With(c *ui.Context, checked *bool, lp LabelProps, p Props) ui.Element {
+	tk := theme.TokensOf(c)
+	if lp.Card {
+		return labelCard(c, tk, checked, lp, p)
+	}
+	// Row centers vertically already; no Center() — it would center the
+	// pair across the stretched field width too.
+	row := ui.Row(c).Gap(8).Shrink(0)
+	if lp.Description != "" {
+		row.AlignItems(ui.Start)
 	}
 	row.Children(func() {
-		Checkbox(c, checked, p)
-		t := ui.Text(c, label).FontSize(14).FontWeight(500).
-			TextColor(theme.TokensOf(c).Foreground)
-		if p.Disabled {
-			t.Opacity(0.5)
+		box := Checkbox(c, checked, p)
+		if lp.Description != "" {
+			box.MarginTop(1)
 		}
+		// The field fades each part once, as the docs' data-disabled: box
+		// 0.5 and label 0.5 — never nested, which would stack to 0.25.
+		col := ui.Column(c).Gap(2)
+		if p.Disabled {
+			col.Opacity(0.5)
+		}
+		col.Children(func() {
+			weight := 500
+			if lp.Normal {
+				weight = 400
+			}
+			color := tk.Foreground
+			if p.Invalid {
+				color = tk.Destructive
+			}
+			t := ui.Text(c, lp.Label).FontSize(14).FontWeight(weight).
+				LineHeight(1.375).TextColor(color)
+			if !p.Disabled {
+				t.Cursor(ui.CursorPointer).OnClick(func() { *checked = !*checked })
+			}
+			if lp.Description != "" {
+				ui.Text(c, lp.Description).FontSize(14).LineHeight(1.5).
+					TextColor(tk.MutedForeground)
+			}
+		})
+	})
+	return row
+}
+
+// labelCard frames the field as the docs' clickable FieldLabel: rounded
+// border, hover wash, and a primary tint once checked.
+func labelCard(c *ui.Context, tk *theme.Tokens, checked *bool, lp LabelProps, p Props) ui.Element {
+	bg, border := tk.Background, tk.Border
+	if *checked {
+		tint, edge := 0.05, 0.3
+		if tk.Dark {
+			tint, edge = 0.1, 0.2
+		}
+		bg = theme.Over(tk.Background, tk.Primary.Alpha(float32(tint)))
+		border = theme.Over(tk.Background, tk.Primary.Alpha(float32(edge)))
+	}
+	card := ui.Column(c).Padding(10).Radius(tk.Radius).
+		Border(1, border).Background(bg).Cursor(ui.CursorPointer)
+	if p.Disabled {
+		card.Cursor(ui.CursorDefault)
+	}
+	var box ui.Element
+	card.Children(func() {
+		row := ui.Row(c).Gap(8).AlignItems(ui.Start).Shrink(0)
+		row.Children(func() {
+			box = Checkbox(c, checked, p)
+			box.MarginTop(1)
+			col := ui.Column(c).Gap(2)
+			if p.Disabled {
+				col.Opacity(0.5)
+			}
+			col.Children(func() {
+				ui.Text(c, lp.Label).FontSize(14).FontWeight(500).
+					LineHeight(1.375).TextColor(tk.Foreground)
+				if lp.Description != "" {
+					ui.Text(c, lp.Description).FontSize(14).LineHeight(1.5).
+						TextColor(tk.MutedForeground)
+				}
+			})
+		})
 	})
 	if !p.Disabled {
-		row.OnClick(func() { *checked = !*checked })
+		if !*checked && card.Hovered() {
+			card.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))
+		}
+		if box.FocusVisible() {
+			card.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
+		}
+		card.OnClick(func() { *checked = !*checked })
 	}
-	return row
+	return card
 }

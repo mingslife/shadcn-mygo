@@ -315,9 +315,13 @@ type (
 var (
 	Checkbox          = checkbox.Checkbox
 	CheckboxWithLabel = checkbox.WithLabel
+	CheckboxWith      = checkbox.With
 )
 
-type CheckboxProps = checkbox.Props
+type (
+	CheckboxProps      = checkbox.Props
+	CheckboxLabelProps = checkbox.LabelProps
+)
 
 // Code Block
 var (
