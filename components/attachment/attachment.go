@@ -1,9 +1,11 @@
 // Package attachment is the shadcn/ui Attachment for MyGo: a file card
-// with an icon or thumbnail, a title and a size line, states for uploading
-// and errors, and a remove action.
+// with an icon or thumbnail, a title and a metadata line, upload states,
+// actions and a full-card trigger.
 package attachment
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -25,6 +27,15 @@ const (
 	Error
 )
 
+// Size sets the card's scale, as shadcn's size prop.
+type Size int
+
+const (
+	SizeDefault Size = iota
+	SizeSM
+	SizeXS
+)
+
 // Props configures the card.
 type Props struct {
 	Title       string
@@ -32,37 +43,75 @@ type Props struct {
 	// Icon draws in the media box; nil shows a generic file glyph.
 	Icon  *ui.SVG
 	State State
-	// Small draws the compact card.
-	Small bool
+	Size  Size
+	// Vertical stacks the media above the content, as orientation="vertical":
+	// a 120 wide card whose media fills its width.
+	Vertical bool
 	// Removable shows the × action on hover; the click reports through
 	// Attachment's second result.
 	Removable bool
+	// Actions builds extra action buttons beside the × (e.g. retry or copy).
+	Actions func()
 }
 
-// Group lays the cards on a row, gap 12.
+// Group lays the cards on a horizontally scrollable row, gap 12, as
+// AttachmentGroup.
 func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Gap(12).FillWidth()
-	e.Children(content)
+	e := ui.ScrollHorizontal(c).PaddingY(4)
+	row := ui.Row(c).Gap(12)
+	row.Children(content)
 	return e
 }
 
-// Attachment draws the file card; removed reports the × click.
+// Action draws one icon-only action button (24 square), as AttachmentAction;
+// clicked reports its press. Give label for assistive technology.
+func Action(c *ui.Context, icon *ui.SVG, label string) bool {
+	tk := theme.TokensOf(c)
+	x := ui.Row(c).Size(24, 24).Center().Radius(tk.Radius - 4).
+		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label(label)
+	if x.Hovered() {
+		x.Background(tk.Muted)
+	}
+	x.Children(func() {
+		ui.Icon(c, icon).FontSize(14).TextColor(tk.MutedForeground)
+	})
+	return x.Clicked()
+}
+
+// Attachment draws the file card; removed reports the × click. The returned
+// element's Clicked is the full-card trigger (AttachmentTrigger): actions sit
+// above it and take their own clicks.
 func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
-	pad, media, radius := float32(8), float32(40), tk.Radius+4
-	if p.Small {
-		pad, media, radius = 6, 32, tk.Radius+2
+	pad, padX, media, radius := float32(8), float32(10), float32(40), tk.Radius*1.8
+	titleSize, descSize, gap := float32(14), float32(12), float32(8)
+	switch p.Size {
+	case SizeSM:
+		pad, padX, media = 6, 8, 32
+		titleSize = 12
+	case SizeXS:
+		pad, padX, media, radius, gap = 4, 6, 28, tk.Radius+4, 6
+		titleSize = 12
 	}
-	e := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(pad, 10).
-		Radius(radius).Background(tk.Background).MinWidth(160).Shrink(0)
+	build := ui.Column
+	if !p.Vertical {
+		build = ui.Row
+	}
+	e := build(c).AlignItems(ui.Center).Gap(gap).Padding(pad, padX).
+		Radius(radius).Background(tk.Background).MinWidth(160).Shrink(0).
+		Cursor(ui.CursorPointer).Focusable().Label(p.Title)
+	if p.Vertical {
+		e.Width(120).MinWidth(0).AlignItems(ui.Start)
+	}
 	border := tk.Border
 	if p.State == Error {
 		border = tk.Destructive.Alpha(0.3)
 	}
 	if p.State == Idle {
-		e.Draw(func(pt *ui.Painter, r ui.Rect) {
-			pt.StrokeDashed(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1},
-				border, radius, 1)
+		r := radius
+		e.Draw(func(pt *ui.Painter, rect ui.Rect) {
+			pt.StrokeDashed(ui.Rect{X: rect.X + 0.5, Y: rect.Y + 0.5, W: rect.W - 1, H: rect.H - 1},
+				border, r, 1)
 		})
 	} else {
 		e.Border(1, border)
@@ -72,8 +121,14 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 	}
 	removed := false
 	e.Children(func() {
-		m := ui.Row(c).Size(media, media).Center().Radius(tk.Radius - 2).
+		m := ui.Row(c).Center().Radius(tk.Radius - 2).
 			Background(tk.Muted).Shrink(0)
+		if p.Vertical {
+			// No fixed size: the tile fills the card's width and stays square.
+			m = m.FillWidth().AspectRatio(1)
+		} else {
+			m = m.Size(media, media)
+		}
 		iconColor := tk.Foreground
 		if p.State == Error {
 			m.Background(tk.Destructive.Alpha(0.1))
@@ -88,35 +143,95 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 				if icon == nil {
 					icon = fileIcon
 				}
-				ui.Icon(c, icon).FontSize(16).TextColor(iconColor)
+				glyph := float32(16)
+				if p.Vertical {
+					glyph = 24
+				}
+				ui.Icon(c, icon).FontSize(glyph).TextColor(iconColor)
 			}
 		})
 		col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
+		if p.Vertical {
+			col = ui.Column(c).Gap(2).FillWidth().MinWidth(0).PaddingX(4)
+		}
 		col.Children(func() {
-			ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(14).FontWeight(500).
-				TextColor(tk.Foreground)
-			if p.Description != "" {
+			title := func() ui.Element {
+				return ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(titleSize).FontWeight(500)
+			}
+			if p.State == Uploading || p.State == Processing {
+				shimmerTitle(c, tk, title)
+			} else {
+				title().TextColor(tk.Foreground)
+			}
+			if p.Description != "" && p.Size != SizeXS {
 				dc := tk.MutedForeground
 				if p.State == Error {
 					dc = tk.Destructive.Alpha(0.8)
 				}
-				ui.Text(c, p.Description).SingleLine().Ellipsis("…").FontSize(12).
+				ui.Text(c, p.Description).SingleLine().Ellipsis("…").FontSize(descSize).
 					TextColor(dc)
 			}
 		})
+		if p.Actions != nil {
+			ui.Row(c).Gap(4).Shrink(0).Children(p.Actions)
+		}
 		if p.Removable && e.Hovered() {
-			x := ui.Row(c).Size(24, 24).Center().Radius(tk.Radius - 4).
-				Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label("Remove")
-			if x.Hovered() {
-				x.Background(tk.Muted)
-			}
-			x.Children(func() {
-				ui.Icon(c, xIcon).FontSize(14).TextColor(tk.MutedForeground)
-			})
-			removed = x.Clicked()
+			removed = Action(c, xIcon, "Remove")
 		}
 	})
 	return e, removed
+}
+
+var shimmerFrames = []ui.Keyframe{
+	{At: 0, Value: 0},
+	{At: 2 * time.Second, Value: 1, Ease: ui.Linear},
+}
+
+var shimmerOptions = ui.KeyframeOptions{Repeat: ui.RepeatForever}
+
+// shimmerTitle sweeps a highlight band across the title, as shadcn's
+// shimmer. Light: the highlight is currentColor at alpha×0.2 — the text
+// FADES where the band passes — so the base is the faded copy and the full
+// color rides an inverted mask (a layer can only add ink, not take it away).
+// Dark: the highlight brightens, so the base is muted and the bright copy
+// rides the band itself.
+func shimmerTitle(c *ui.Context, tk *theme.Tokens, title func() ui.Element) {
+	wrap := ui.Box(c).Shrink(0)
+	wrap.Children(func() {
+		var hi ui.Element
+		if tk.Dark {
+			title().TextColor(tk.MutedForeground)
+			hi = title().TextColor(tk.Foreground).Absolute().Left(0).Top(0)
+		} else {
+			title().TextColor(tk.Foreground.Alpha(0.2))
+			hi = title().TextColor(tk.Foreground).Absolute().Left(0).Top(0)
+		}
+		t := hi.Keyframes("shimmer", shimmerFrames, shimmerOptions)
+		// The band is ~90 DIP wide (3ch + 40px), crossing in 2 s.
+		center := -0.3 + 1.6*t
+		clamp := func(v float32) float32 { return max(0, min(1, v)) }
+		black := ui.RGB(0, 0, 0)
+		half := ui.RGBA(0, 0, 0, 0.5)
+		if tk.Dark {
+			hi.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+				{Color: ui.Transparent, At: clamp(center - 0.3)},
+				{Color: half, At: clamp(center - 0.15)},
+				{Color: black, At: clamp(center)},
+				{Color: half, At: clamp(center + 0.15)},
+				{Color: ui.Transparent, At: clamp(center + 0.3)},
+			}})
+		} else {
+			hi.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+				{Color: black, At: 0},
+				{Color: black, At: clamp(center - 0.3)},
+				{Color: half, At: clamp(center - 0.15)},
+				{Color: ui.Transparent, At: clamp(center)},
+				{Color: half, At: clamp(center + 0.15)},
+				{Color: black, At: clamp(center + 0.3)},
+				{Color: black, At: 1},
+			}})
+		}
+	})
 }
 
 var (

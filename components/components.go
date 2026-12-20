@@ -109,13 +109,15 @@ var AspectRatio = aspectratio.Box
 
 // Attachment
 var (
-	Attachment      = attachment.Attachment
-	AttachmentGroup = attachment.Group
+	Attachment       = attachment.Attachment
+	AttachmentAction = attachment.Action
+	AttachmentGroup  = attachment.Group
 )
 
 type (
 	AttachmentProps = attachment.Props
 	AttachmentState = attachment.State
+	AttachmentSize  = attachment.Size
 )
 
 const (
@@ -124,6 +126,10 @@ const (
 	AttachmentUploading  = attachment.Uploading
 	AttachmentProcessing = attachment.Processing
 	AttachmentError      = attachment.Error
+
+	AttachmentSizeDefault = attachment.SizeDefault
+	AttachmentSizeSM      = attachment.SizeSM
+	AttachmentSizeXS      = attachment.SizeXS
 )
 
 // Avatar
