@@ -92,7 +92,10 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
 		FontSize(m.fontSize).FontWeight(500).
 		Cursor(ui.CursorPointer).FocusRing(false).Transition(transition)
 	if m.square > 0 {
-		b.Width(m.square).Padding(0)
+		// Center the lone icon: ButtonBase does this itself, but StyleButton
+		// also dresses plain rows (a collapsible/menu trigger), which start
+		// left-aligned.
+		b.Width(m.square).Padding(0).Center()
 	}
 	if p.Title != "" {
 		b.Label(p.Title)
