@@ -133,11 +133,17 @@ const (
 )
 
 // Avatar
-var Avatar = avatar.Avatar
+var (
+	Avatar      = avatar.Avatar
+	AvatarGroup = avatar.Group
+
+	AvatarGroupCount = avatar.GroupCount
+)
 
 type (
-	AvatarProps = avatar.Props
-	AvatarSize  = avatar.Size
+	AvatarProps      = avatar.Props
+	AvatarSize       = avatar.Size
+	AvatarCountProps = avatar.CountProps
 )
 
 const (
