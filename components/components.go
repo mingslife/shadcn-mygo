@@ -165,6 +165,8 @@ const (
 	BadgeSecondary   = badge.Secondary
 	BadgeDestructive = badge.Destructive
 	BadgeOutline     = badge.Outline
+	BadgeGhost       = badge.Ghost
+	BadgeLink        = badge.Link
 )
 
 // Breadcrumb
