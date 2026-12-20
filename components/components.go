@@ -325,14 +325,18 @@ type (
 
 // Code Block
 var (
-	CodeBlock           = codeblock.CodeBlock
-	CodeBlockHeader     = codeblock.Header
-	CodeBlockCopyButton = codeblock.CopyButton
-	CodeBlockContent    = codeblock.Content
-	CodeBlockFooter     = codeblock.Footer
+	CodeBlock                = codeblock.CodeBlock
+	CodeBlockWith            = codeblock.With
+	CodeBlockHeader          = codeblock.Header
+	CodeBlockCopyButton      = codeblock.CopyButton
+	CodeBlockContent         = codeblock.Content
+	CodeBlockFooter          = codeblock.Footer
+	CodeBlockFloatingActions = codeblock.FloatingActions
+	CodeBlockActionButton    = codeblock.ActionButton
 )
 
 type (
+	CodeBlockProps        = codeblock.Props
 	CodeBlockLineState    = codeblock.LineState
 	CodeBlockContentProps = codeblock.ContentProps
 )
