@@ -616,12 +616,18 @@ type LabelProps = label.Props
 
 // Marker
 var (
-	Marker        = marker.Marker
-	MarkerIcon    = marker.Icon
-	MarkerContent = marker.Content
+	Marker            = marker.Marker
+	MarkerWith        = marker.With
+	MarkerIcon        = marker.Icon
+	MarkerContent     = marker.Content
+	MarkerContentWith = marker.ContentWith
 )
 
-type MarkerVariant = marker.Variant
+type (
+	MarkerVariant      = marker.Variant
+	MarkerProps        = marker.Props
+	MarkerContentProps = marker.ContentProps
+)
 
 const (
 	MarkerDefault   = marker.Default
