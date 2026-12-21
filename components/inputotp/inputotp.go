@@ -6,6 +6,7 @@ package inputotp
 import (
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -18,6 +19,14 @@ type Props struct {
 	// Separator draws a dash after this many cells, splitting them into two
 	// groups; 0 draws none.
 	Separator int
+	// Separators draws a dash after each listed cell count, splitting the
+	// cells into more groups, as several InputOTPSeparator; it overrides
+	// Separator.
+	Separators []int
+	// CellWidth and CellHeight size each cell; 0 uses 36×36.
+	CellWidth, CellHeight float32
+	// FontSize sizes the digits; 0 uses 14.
+	FontSize float32
 	// Disabled fades the cells to 50% and stops the input responding.
 	Disabled bool
 	// Invalid borders the cells with the destructive color, as aria-invalid.
@@ -27,6 +36,29 @@ type Props struct {
 	Filter func(rune) bool
 	// Title names the input for assistive technology; "" uses "One-time code".
 	Title string
+}
+
+// separators selects the separator positions, with Separators taking precedence.
+func (p Props) separators() []int {
+	if len(p.Separators) > 0 {
+		return p.Separators
+	}
+	if p.Separator > 0 {
+		return []int{p.Separator}
+	}
+	return nil
+}
+
+func (p Props) hasSep(seps []int, i int) bool {
+	if i <= 0 {
+		return false
+	}
+	for _, s := range seps {
+		if s == i {
+			return true
+		}
+	}
+	return false
 }
 
 // Digits accepts 0-9 only, as the digits pattern of the docs' demo.
@@ -58,6 +90,11 @@ func Input(c *ui.Context, value *string, p Props) ui.Element {
 		title = "One-time code"
 	}
 	e := ui.Row(c).Center().Gap(0).Shrink(0).Label(title)
+	type pasteState struct {
+		text    string
+		pending bool
+	}
+	paste := ui.Local(e, "paste", func() pasteState { return pasteState{} })
 	if p.Disabled {
 		e.Opacity(0.5)
 	}
@@ -84,32 +121,70 @@ func Input(c *ui.Context, value *string, p Props) ui.Element {
 	e.Children(func() {
 		in := ui.TextInputBase(c, value).MaxLength(n).Label(title).
 			Absolute().Left(0).Top(0).Right(0).Bottom(0).Opacity(0)
+		if p.Filter != nil {
+			in.OnPaste(func(text string) bool {
+				paste.text = strings.Map(func(r rune) rune {
+					if p.Filter(r) {
+						return r
+					}
+					return -1
+				}, text)
+				paste.pending = true
+				return true
+			})
+			if paste.pending {
+				start, end := in.TextSelection()
+				runes := []rune(*value)
+				start, end = min(start, len(runes)), min(end, len(runes))
+				remaining := n - len(utf16.Encode(runes[:start])) - len(utf16.Encode(runes[end:]))
+				var insert strings.Builder
+				for _, r := range paste.text {
+					size := 1
+					if r > 0xffff {
+						size = 2
+					}
+					if remaining < size {
+						break
+					}
+					insert.WriteRune(r)
+					remaining -= size
+				}
+				if insert.Len() > 0 {
+					in.ReplaceText(start, end, insert.String())
+				}
+				paste.pending = false
+				paste.text = ""
+			}
+		}
 		if p.Disabled {
 			in.Disabled(true)
 		}
 		focused := !p.Disabled && in.Focused()
 		caret := 0
 		if focused {
-			at, _ := in.TextSelection()
-			caret = len([]rune((*value)[:at]))
+			_, caret = in.TextAnchorCaret()
 			if caret > n-1 {
 				caret = n - 1
 			}
 		}
 		chars := []rune(*value)
+		seps := p.separators()
 		for i := 0; i < n; i++ {
-			if p.Separator > 0 && i == p.Separator {
+			if p.hasSep(seps, i) {
 				ui.Icon(c, dash).FontSize(16).TextColor(tk.Foreground).MarginX(8)
 			}
-			drawSlot(c, i, chars, n, caret, focused, p, tk)
+			drawSlot(c, i, chars, n, caret, focused, p, seps, tk)
 		}
 	})
 	return e
 }
 
-func drawSlot(c *ui.Context, i int, chars []rune, n, caret int, focused bool, p Props, tk *theme.Tokens) {
-	first := i == 0 || i == p.Separator
-	last := i == n-1 || (p.Separator > 0 && i == p.Separator-1)
+func drawSlot(c *ui.Context, i int, chars []rune, n, caret int, focused bool, p Props, seps []int, tk *theme.Tokens) {
+	first := i == 0 || p.hasSep(seps, i)
+	last := i == n-1 || p.hasSep(seps, i+1)
+	if c.Direction() == ui.RightToLeft {
+		first, last = last, first
+	}
 	active := focused && i == caret
 	border := tk.Input
 	ring := tk.Ring.Alpha(0.5)
@@ -126,7 +201,18 @@ func drawSlot(c *ui.Context, i int, chars []rune, n, caret int, focused bool, p 
 			border = tk.Destructive
 		}
 	}
-	e := ui.Box(c).Size(36, 36).Center().Shrink(0).Background(tk.Background)
+	cw, ch := p.CellWidth, p.CellHeight
+	if cw <= 0 {
+		cw = 36
+	}
+	if ch <= 0 {
+		ch = 36
+	}
+	fs := p.FontSize
+	if fs <= 0 {
+		fs = 14
+	}
+	e := ui.Box(c).Size(cw, ch).Center().Shrink(0).Background(tk.Background)
 	if tk.Dark {
 		e.Background(theme.Over(tk.Background, tk.Input.Alpha(0.3)))
 	}
@@ -152,7 +238,7 @@ func drawSlot(c *ui.Context, i int, chars []rune, n, caret int, focused bool, p 
 	}
 	e.Children(func() {
 		if i < len(chars) {
-			ui.Text(c, string(chars[i])).SingleLine().FontSize(14).
+			ui.Text(c, string(chars[i])).SingleLine().FontSize(fs).
 				TextColor(tk.Foreground)
 		} else if active {
 			bar := ui.Box(c).Size(1, 16).Background(tk.Foreground)

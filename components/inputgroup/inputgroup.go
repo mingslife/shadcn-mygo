@@ -18,28 +18,71 @@ type Props struct {
 	// Start and End add inline content (an icon, text or a button) at the
 	// group's edges; nil skips them.
 	Start, End func()
-	// Disabled fades the group and stops the input responding.
+	// BlockStart and BlockEnd add a header above or a footer below the
+	// field, as align="block-start" / "block-end"; nil skips them.
+	BlockStart, BlockEnd func()
+	// BlockStartBorder and BlockEndBorder add optional separators between
+	// block addons and the field.
+	BlockStartBorder, BlockEndBorder bool
+	// Textarea swaps the single-line field for a growing multi-line one,
+	// as InputGroupTextarea.
+	Textarea bool
+	// MinHeight sets the textarea's smallest height; 0 uses 64. Ignored by
+	// the single-line field.
+	MinHeight float32
+	// Mono draws the field in the monospace font, for code.
+	Mono bool
+	// Password hides what the field holds, as type="password".
+	Password bool
+	// Radius overrides the shell's corner radius; 0 takes the theme's.
+	Radius float32
+	// Disabled fades the group and disables the field and its addons.
 	Disabled bool
 	// Invalid rings the group with the destructive color.
 	Invalid bool
+	// Control receives the built field for the current frame. Use it to bind
+	// a Field label or description; do not retain the element across frames.
+	Control *ui.Element
 }
 
 // InputGroup draws the row around *value.
 func InputGroup(c *ui.Context, value *string, p Props) ui.Element {
 	return group(c, p, func() ui.Element {
 		tk := theme.TokensOf(c)
-		field := ui.TextInputBase(c, value).Height(30).
-			Padding(0, fieldPad(p, false), 0, fieldPad(p, true)).Grow(1).
-			FontSize(14).TextColor(tk.Foreground).FocusRing(false).
-			Border(0, ui.Transparent).Background(ui.Transparent)
+		var field ui.Element
+		if p.Textarea {
+			min := p.MinHeight
+			if min <= 0 {
+				min = 64
+			}
+			field = ui.TextAreaBase(c, value).Lines(3, 1<<20).MinHeight(min).
+				Padding(8, 10).FillWidth().
+				FontSize(14).TextColor(tk.Foreground).FocusRing(false).
+				Border(0, ui.Transparent).Background(ui.Transparent)
+		} else {
+			field = ui.TextInputBase(c, value).Height(30).
+				PaddingStart(fieldPad(p, true)).PaddingEnd(fieldPad(p, false)).Grow(1).
+				FontSize(14).TextColor(tk.Foreground).FocusRing(false).
+				Border(0, ui.Transparent).Background(ui.Transparent)
+		}
+		if p.Mono {
+			field.Font("monospace")
+		}
+		if p.Password {
+			field.Password()
+		}
 		if p.Placeholder != "" {
 			field.Placeholder(p.Placeholder)
 		}
-		if p.Disabled {
-			field.Disabled(true)
-		}
 		return field
 	})
+}
+
+// Custom draws the group around a caller-supplied control. The callback must
+// create and return the focusable control; style it for the group (transparent
+// background, no border or own focus ring). Set Textarea for a vertical field.
+func Custom(c *ui.Context, p Props, control func() ui.Element) ui.Element {
+	return group(c, p, control)
 }
 
 // TimeInput draws the row around ui.TimeInput's segmented time-of-day
@@ -50,12 +93,9 @@ func TimeInput(c *ui.Context, tm *time.Time, p Props) ui.Element {
 	return group(c, p, func() ui.Element {
 		tk := theme.TokensOf(c)
 		field := ui.TimeInput(c, tm).Height(30).
-			Padding(0, fieldPad(p, false), 0, fieldPad(p, true)).Grow(1).
+			PaddingStart(fieldPad(p, true)).PaddingEnd(fieldPad(p, false)).Grow(1).
 			FontSize(14).TextColor(tk.Foreground).FocusRing(false).
 			Border(0, ui.Transparent).Background(ui.Transparent)
-		if p.Disabled {
-			field.Disabled(true)
-		}
 		return field
 	})
 }
@@ -78,29 +118,56 @@ func group(c *ui.Context, p Props, field func() ui.Element) ui.Element {
 	if tk.Dark {
 		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
 	}
-	row := ui.Row(c).Height(32).Center().Radius(tk.Radius).
+	radius := p.Radius
+	if radius <= 0 {
+		radius = tk.Radius
+	}
+	shell := ui.Column(c).Role(ui.RoleGroup).Radius(radius).
 		Border(1, tk.Input).Background(bg).Shrink(0)
 	if p.Width > 0 {
-		row.Width(p.Width)
+		shell.Width(p.Width)
 	} else {
-		row.FillWidth()
+		shell.FillWidth()
 	}
 	if p.Disabled {
-		row.Opacity(0.5)
+		shell.Disabled(true)
 	}
 
 	focused := false
-	row.Children(func() {
-		if p.Start != nil {
-			addon(c, p.Start, true)
+	buildField := func() {
+		control := field().Invalid(p.Invalid)
+		if p.Control != nil {
+			*p.Control = control
 		}
-		focused = field().FocusWithin()
-		if p.End != nil {
-			addon(c, p.End, false)
+		focused = control.FocusWithin()
+	}
+	shell.Children(func() {
+		if p.BlockStart != nil {
+			blockAddon(c, p.BlockStart, true, p.BlockStartBorder)
+		}
+		if p.Textarea && p.Start == nil && p.End == nil {
+			buildField()
+		} else {
+			row := ui.Row(c).AlignItems(ui.Center).FillWidth()
+			if !p.Textarea {
+				row.Height(32)
+			}
+			row.Children(func() {
+				if p.Start != nil {
+					addon(c, p.Start, true)
+				}
+				buildField()
+				if p.End != nil {
+					addon(c, p.End, false)
+				}
+			})
+		}
+		if p.BlockEnd != nil {
+			blockAddon(c, p.BlockEnd, false, p.BlockEndBorder)
 		}
 	})
 
-	if !p.Disabled && focused {
+	if !p.Disabled && (focused || p.Invalid) {
 		border, ring := tk.Ring, tk.Ring.Alpha(0.5)
 		if p.Invalid {
 			border, ring = tk.Destructive, tk.Destructive.Alpha(0.2)
@@ -108,19 +175,32 @@ func group(c *ui.Context, p Props, field func() ui.Element) ui.Element {
 				ring = tk.Destructive.Alpha(0.4)
 			}
 		}
-		row.Border(1, border).Shadow(0, 0, 0, 3, ring)
+		shell.Border(1, border).Shadow(0, 0, 0, 3, ring)
 	}
-	return row
+	return shell
+}
+
+// blockAddon draws a header or footer with an optional separator.
+func blockAddon(c *ui.Context, content func(), start, separator bool) {
+	tk := theme.TokensOf(c)
+	e := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(8, 10).FillWidth()
+	if separator && start {
+		e.BorderWidth(0, 0, 1, 0).BorderColor(tk.Input)
+	} else if separator {
+		e.BorderWidth(1, 0, 0, 0).BorderColor(tk.Input)
+	}
+	e.Children(content)
 }
 
 // addon pads only its outer edge: pl-2 at the start, pr-2 at the end, as
 // cn-input-group-addon-align-inline-*.
 func addon(c *ui.Context, content func(), start bool) {
-	pad := []float32{0, 8, 0, 0}
+	e := ui.Row(c).Center().Gap(8).Shrink(0)
 	if start {
-		pad = []float32{0, 0, 0, 8}
+		e.PaddingStart(8)
+	} else {
+		e.PaddingEnd(8)
 	}
-	e := ui.Row(c).Center().Gap(8).Padding(pad...).Shrink(0)
 	e.Children(func() {
 		inner := ui.Row(c).Center().Gap(8)
 		inner.Children(content)
