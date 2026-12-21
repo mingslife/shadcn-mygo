@@ -14,10 +14,11 @@ const (
 	Default Size = iota
 	Small
 	Large
+	ExtraLarge
 )
 
 type Props struct {
-	// Size picks the circle: 32 (default), 24 (Small) or 40 (Large).
+	// Size picks the circle: 32 (default), 24 (Small), 40 (Large), or 48 (ExtraLarge).
 	Size Size
 	// Image draws a picture (a *ui.Bitmap or *ui.SVG) filling the circle.
 	Image ui.ImageSource
@@ -40,6 +41,8 @@ func boxOf(s Size) float32 {
 		return 24
 	case Large:
 		return 40
+	case ExtraLarge:
+		return 48
 	}
 	return 32
 }
@@ -80,7 +83,7 @@ func Avatar(c *ui.Context, p Props) ui.Element {
 			switch p.Size {
 			case Small:
 				b = 8
-			case Large:
+			case Large, ExtraLarge:
 				b = 12
 			}
 			fill := p.BadgeColor
@@ -131,7 +134,7 @@ func GroupCount(c *ui.Context, p CountProps) ui.Element {
 				switch p.Size {
 				case Small:
 					glyph = 12
-				case Large:
+				case Large, ExtraLarge:
 					glyph = 20
 				}
 				ui.Icon(c, p.Icon).FontSize(glyph).TextColor(tk.MutedForeground)

@@ -148,9 +148,10 @@ type (
 )
 
 const (
-	AvatarDefault = avatar.Default
-	AvatarSmall   = avatar.Small
-	AvatarLarge   = avatar.Large
+	AvatarDefault    = avatar.Default
+	AvatarSmall      = avatar.Small
+	AvatarLarge      = avatar.Large
+	AvatarExtraLarge = avatar.ExtraLarge
 )
 
 // Badge
@@ -463,9 +464,25 @@ type (
 )
 
 // Empty
-var Empty = empty.Empty
+var (
+	Empty            = empty.Empty
+	EmptyRoot        = empty.Root
+	EmptyHeader      = empty.Header
+	EmptyMedia       = empty.Media
+	EmptyTitle       = empty.Title
+	EmptyDescription = empty.Description
+	EmptyContent     = empty.Content
+)
 
-type EmptyProps = empty.Props
+type (
+	EmptyProps        = empty.Props
+	EmptyMediaVariant = empty.MediaVariant
+)
+
+const (
+	EmptyMediaDefault = empty.MediaDefault
+	EmptyMediaIcon    = empty.MediaIcon
+)
 
 // Field
 var (
