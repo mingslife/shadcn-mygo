@@ -370,14 +370,18 @@ type (
 
 // Command
 var (
-	Command      = command.Command
-	CommandGroup = command.Group
-	CommandItem  = command.Item
+	Command          = command.Command
+	CommandDialog    = command.Dialog
+	CommandGroup     = command.Group
+	CommandItem      = command.Item
+	CommandEmpty     = command.Empty
+	CommandSeparator = command.Separator
 )
 
 type (
-	CommandProps = command.Props
-	CommandState = command.State
+	CommandProps     = command.Props
+	CommandState     = command.State
+	CommandItemProps = command.ItemProps
 )
 
 // Context Menu
