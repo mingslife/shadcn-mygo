@@ -4,6 +4,7 @@
 package field
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/label"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -27,11 +28,11 @@ type Props struct {
 
 // Field draws the labeled control; control builds and returns the input, as
 // input.Input's element, which the label is bound to.
-func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
-	tk := theme.TokensOf(c)
-	outer := ui.Column(c).Gap(6).FillWidth()
+func Field(p Props, control func() ui.Element) ui.Element {
+	tk := theme.TokensOf()
+	outer := ui.Column().Style(s.Gap(6), s.Width(s.Fill))
 	if p.Horizontal {
-		outer = ui.Column(c).Gap(6).FillWidth()
+		outer = ui.Column().Style(s.Gap(6), s.Width(s.Fill))
 	}
 	outer.Children(func() {
 		var lbl ui.Element
@@ -40,19 +41,19 @@ func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
 			if p.Required {
 				text += " *"
 			}
-			lbl = label.Label(c, text, label.Props{Disabled: p.Disabled})
+			lbl = label.Label(text, label.Props{Disabled: p.Disabled})
 		}
 		var ctrl ui.Element
-		ui.Column(c).Gap(4).FillWidth().Children(func() { ctrl = control() })
+		ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Children(func() { ctrl = control() })
 		if lbl.Valid() && ctrl.Valid() {
 			label.For(lbl, ctrl)
 		}
 		if p.Error != "" {
-			ui.Text(c, p.Error).FontSize(13).TextColor(tk.Destructive)
+			ui.Text(p.Error).Style(s.FontSize(13), s.TextColor(tk.Destructive))
 		} else if p.Description != "" {
-			text := ui.Text(c, p.Description).FontSize(13).TextColor(tk.MutedForeground)
+			text := ui.Text(p.Description).Style(s.FontSize(13), s.TextColor(tk.MutedForeground))
 			if p.Disabled {
-				text.Opacity(0.5)
+				text.Style(ui.LiveOpacity(0.5))
 			}
 		}
 	})
@@ -60,20 +61,20 @@ func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
 }
 
 // Group stacks fields with gap 16.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(16).FillWidth()
+func Group(content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(16), s.Width(s.Fill))
 	e.Children(content)
 	return e
 }
 
 // Set stacks fields in a fieldset-like group with gap 16 and a legend.
-func Set(c *ui.Context, legend string, content func()) ui.Element {
-	return ui.Column(c).Gap(16).FillWidth().Children(func() {
+func Set(legend string, content func()) ui.Element {
+	return ui.Column().Style(s.Gap(16), s.Width(s.Fill)).Children(func() {
 		if legend != "" {
-			ui.Column(c).Gap(1).Children(func() {
-				ui.Text(c, legend).FontSize(16).FontWeight(500).TextColor(theme.TokensOf(c).Foreground)
+			ui.Column().Style(s.Gap(1)).Children(func() {
+				ui.Text(legend).Style(s.FontSize(16), s.FontWeight(500), s.TextColor(theme.TokensOf().Foreground))
 			})
 		}
-		ui.Column(c).Gap(16).FillWidth().Children(content)
+		ui.Column().Style(s.Gap(16), s.Width(s.Fill)).Children(content)
 	})
 }

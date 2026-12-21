@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -45,10 +46,9 @@ var blinkOptions = ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true}
 
 var dash = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`))
 
-// Input draws the cells editing *value; the active cell rings and blinks a
+// Input draws the cells editing value; the active cell rings and blinks a
 // caret while the input has the focus.
-func Input(c *ui.Context, value *string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func Input(value *ui.Signal[string], p Props) ui.Element {
 	n := p.Length
 	if n <= 0 {
 		n = 6
@@ -57,106 +57,164 @@ func Input(c *ui.Context, value *string, p Props) ui.Element {
 	if title == "" {
 		title = "One-time code"
 	}
-	e := ui.Row(c).Center().Gap(0).Shrink(0).Label(title)
-	if p.Disabled {
-		e.Opacity(0.5)
-	}
-	// Drop what the filter refuses, as the pattern of input-otp does: the
-	// value never holds it, not even for the frame of a paste.
+
+	// Drop what the filter refuses, as the pattern of input-otp does.
 	if p.Filter != nil {
-		prev := ui.Local(e, "prev", func() string { return *value })
-		if *value != *prev {
+		ui.Watch(value.Get, func(v, _ string) {
 			clean := strings.Map(func(r rune) rune {
 				if p.Filter(r) {
 					return r
 				}
 				return -1
-			}, *value)
-			if clean != *value {
-				*value = clean
-				c.Invalidate()
+			}, v)
+			if clean != v {
+				value.Set(clean)
 			}
-			*prev = *value
-		}
+		})
 	}
+
+	attrs := []s.Attr{s.Align(s.Center), s.Justify(s.Center), s.Gap(0), s.NoShrink(true)}
+	if p.Disabled {
+		attrs = append(attrs, s.Opacity(0.5))
+	}
+	e := ui.Row().Style(attrs...).Label(title)
+
+	focused := ui.NewSignal(false)
+	caret := ui.NewSignal(0)
+
 	// The hidden input covers the cells and takes every press, so a click on
 	// any cell focuses the code; its own text draws nowhere (opacity 0).
 	e.Children(func() {
-		in := ui.TextInputBase(c, value).MaxLength(n).Label(title).
-			Absolute().Left(0).Top(0).Right(0).Bottom(0).Opacity(0)
+		ti := ui.TextInputBase(value).MaxLength(n)
+		updateCaret := func() {
+			v := value.Peek()
+			at, _ := ti.TextSelection()
+			if at > len(v) {
+				at = len(v)
+			}
+			c := len([]rune(v[:at]))
+			if c > n-1 {
+				c = n - 1
+			}
+			caret.Set(c)
+		}
+		ti.OnChange(updateCaret)
+		in := ti.Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(0)).Label(title)
 		if p.Disabled {
 			in.Disabled(true)
 		}
-		focused := !p.Disabled && in.Focused()
-		caret := 0
-		if focused {
-			at, _ := in.TextSelection()
-			caret = len([]rune((*value)[:at]))
-			if caret > n-1 {
-				caret = n - 1
+		in.OnFocus(func(inFocus bool) {
+			focused.Set(!p.Disabled && inFocus)
+			if inFocus {
+				updateCaret()
 			}
-		}
-		chars := []rune(*value)
+		})
+		in.OnKey(func(ev ui.KeyEvent) bool {
+			updateCaret()
+			return false
+		})
+
+		blink := ui.Keyframes(blinkFrames, blinkOptions)
 		for i := 0; i < n; i++ {
 			if p.Separator > 0 && i == p.Separator {
-				ui.Icon(c, dash).FontSize(16).TextColor(tk.Foreground).MarginX(8)
+				ui.Icon(dash).Style(
+					s.FontSize(16),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+					s.Margin(0, 8, 0, 8),
+				)
 			}
-			drawSlot(c, i, chars, n, caret, focused, p, tk)
+			drawSlot(i, value, n, caret, focused, p, blink)
 		}
 	})
 	return e
 }
 
-func drawSlot(c *ui.Context, i int, chars []rune, n, caret int, focused bool, p Props, tk *theme.Tokens) {
+func drawSlot(i int, value *ui.Signal[string], n int, caret *ui.Signal[int], focused *ui.Signal[bool], p Props, blink *ui.Animated) {
 	first := i == 0 || i == p.Separator
 	last := i == n-1 || (p.Separator > 0 && i == p.Separator-1)
-	active := focused && i == caret
-	border := tk.Input
-	ring := tk.Ring.Alpha(0.5)
-	if p.Invalid {
-		border = tk.Destructive
-		ring = tk.Destructive.Alpha(0.2)
-		if tk.Dark {
-			ring = tk.Destructive.Alpha(0.4)
-		}
-	}
-	if active {
-		border = tk.Ring
-		if p.Invalid {
-			border = tk.Destructive
-		}
-	}
-	e := ui.Box(c).Size(36, 36).Center().Shrink(0).Background(tk.Background)
-	if tk.Dark {
-		e.Background(theme.Over(tk.Background, tk.Input.Alpha(0.3)))
+	isActive := func() bool { return focused.Get() && caret.Get() == i }
+
+	attrs := []s.Attr{
+		s.Width(36), s.Height(36), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.3))
+			}
+			return t.Background
+		})),
+		s.BorderColor(func() s.Color {
+			active := isActive()
+			return theme.Adaptive(func(t *theme.Tokens) s.Color {
+				if p.Invalid {
+					return t.Destructive
+				}
+				if active {
+					return t.Ring
+				}
+				return t.Input
+			})
+		}),
+		s.BorderWidth(1, 1, 1, 1),
+		s.Dynamic(func() s.Attr {
+			if first || isActive() {
+				return s.BorderWidth(1, 1, 1, 1)
+			}
+			return s.BorderWidth(1, 1, 1, 0)
+		}),
+		s.ZIndex(func() int {
+			if isActive() {
+				return 10
+			}
+			return 0
+		}),
+		s.Shadow(func() []s.BoxShadow {
+			if !isActive() {
+				return nil
+			}
+			ring := theme.Adaptive(func(t *theme.Tokens) s.Color {
+				if p.Invalid {
+					if t.Dark {
+						return t.Destructive.Alpha(0.4)
+					}
+					return t.Destructive.Alpha(0.2)
+				}
+				return t.Ring.Alpha(0.5)
+			})
+			return []s.BoxShadow{{X: 0, Y: 0, Blur: 0, Spread: 3, Color: ring}}
+		}),
 	}
 	switch {
 	case first && last:
-		e.Radius(6)
+		attrs = append(attrs, s.Radius(6))
 	case first:
-		e.Radius(6, 0, 0, 6)
+		attrs = append(attrs, s.Radius(6, 0, 0, 6))
 	case last:
-		e.Radius(0, 6, 6, 0)
+		attrs = append(attrs, s.Radius(0, 6, 6, 0))
 	}
-	if first || active {
-		e.Border(1, border)
-	} else {
-		e.BorderWidth(1, 1, 1, 0).BorderColor(border)
-	}
-	if active {
-		// The ring draws over the neighbors' borders, as z-10 does.
-		e.ZIndex(10)
-		e.Draw(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(ui.Rect{X: r.X - 1.5, Y: r.Y - 1.5, W: r.W + 3, H: r.H + 3}, ring, 7, 3)
-		})
-	}
+
+	e := ui.Box().Style(attrs...)
 	e.Children(func() {
-		if i < len(chars) {
-			ui.Text(c, string(chars[i])).SingleLine().FontSize(14).
-				TextColor(tk.Foreground)
-		} else if active {
-			bar := ui.Box(c).Size(1, 16).Background(tk.Foreground)
-			bar.Opacity(bar.Keyframes("caret", blinkFrames, blinkOptions))
-		}
+		ui.Show(func() bool {
+			return i < len([]rune(value.Get()))
+		}, func() {
+			ui.Text(func() string {
+				chars := []rune(value.Get())
+				if i < len(chars) {
+					return string(chars[i])
+				}
+				return ""
+			}).Style(
+				s.SingleLine(true), s.FontSize(14),
+				s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			)
+		}, func() {
+			ui.Show(isActive, func() {
+				ui.Box().Style(
+					s.Width(1), s.Height(16),
+					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+					ui.LiveOpacity(blink),
+				)
+			})
+		})
 	})
 }

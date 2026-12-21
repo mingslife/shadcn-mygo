@@ -1,27 +1,66 @@
-// Package collapsible is the shadcn/ui Collapsible for MyGo: a trigger row
-// that shows or hides a panel below it, bound to the caller's open flag.
+// Package collapsible is the shadcn/ui Collapsible for MyGo: a trigger
+// that shows or hides a panel, bound to the caller's open signal.
 package collapsible
 
 import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 var chevron = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`))
 
-// Collapsible draws the trigger with label and a chevron that turns as the
-// panel opens, and the panel content below while *open.
-func Collapsible(c *ui.Context, open *bool, label string, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	parts := ui.CollapsibleBase(c, open)
-	parts.Trigger.Cursor(ui.CursorPointer)
-	parts.Trigger.Children(func() {
-		row := ui.Row(c).Center().Gap(8).FillWidth()
-		row.Children(func() {
-			ui.Text(c, label).SingleLine().Grow(1).FontSize(14).FontWeight(500).TextColor(tk.Foreground)
-			ui.Icon(c, chevron).FontSize(16).TextColor(tk.MutedForeground).
-				Rotate(180 * parts.Progress())
+var chevronMotion = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)}
+
+// Parts are the pieces of one collapsible: the Trigger button, the
+// Content panel and the animated Progress between closed and open.
+type Parts struct {
+	p        *ui.CollapsibleParts
+	progress *ui.Animated
+}
+
+// New creates a collapsible open while open is true.
+func New(open *ui.Signal[bool]) Parts {
+	prog := ui.AnimateTo(func() float32 {
+		if open.Get() {
+			return 1
+		}
+		return 0
+	}, chevronMotion)
+	return Parts{p: ui.CollapsibleBase(open), progress: prog}
+}
+
+// Trigger is the disclosure button: a click, Enter or Space toggles the
+// open signal. Give it the look of a button and children.
+func (p Parts) Trigger() ui.Element { return p.p.Trigger }
+
+// Content builds fn in the panel while it is open or moving.
+func (p Parts) Content(fn func()) {
+	p.p.Panel(func(panel ui.Element) {
+		panel.Children(fn)
+	})
+}
+
+// Progress is how far the panel is open, 0 closed to 1 open: turn a
+// chevron from it.
+func (p Parts) Progress() float32 { return p.progress.Get() }
+
+// Collapsible draws the simple disclosure: a label row with a chevron
+// that turns as the panel opens, and the content below while open is true.
+func Collapsible(open *ui.Signal[bool], label string, content func()) {
+	p := New(open)
+	p.Trigger().Style(s.Cursor(s.CursorPointer))
+	p.Trigger().Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Width(s.Fill)).Children(func() {
+			ui.Text(label).Style(s.SingleLine(true), s.Grow(1), s.FontSize(14), s.FontWeight(500), s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })))
+			ui.Icon(chevron).Style(
+				s.FontSize(16),
+				s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+				ui.LivePose(func() s.Transform { return s.Transform{Rotate: 180 * p.Progress()} }),
+			)
 		})
 	})
-	return parts.Panel(content)
+	p.Content(content)
 }

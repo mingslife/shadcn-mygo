@@ -4,6 +4,7 @@
 package item
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -50,24 +51,34 @@ type Props struct {
 }
 
 // Item draws the box; build Media, Content and Actions inside content.
-func Item(c *ui.Context, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).Shrink(0).Radius(tk.Radius).FontSize(14)
+func Item(p Props, content func()) ui.Element {
+	tk := theme.TokensOf()
 	var gap, padX, padY float32 = 10, 12, 10
 	switch p.Size {
 	case SizeXS:
 		gap, padX, padY = 8, 10, 8
 	}
-	e.Gap(gap).Padding(padY, padX).Border(1, ui.Transparent)
-	if p.Group == Row {
-		e = ui.Row(c).AlignItems(ui.Center).Shrink(0).Radius(tk.Radius).
-			FontSize(14).Gap(gap).Padding(padY, padX)
+	attrs := []s.Attr{
+		s.NoShrink(true),
+		s.Radius(tk.Radius),
+		s.FontSize(14),
+		s.Gap(gap),
+		s.Padding(padY, padX),
+		s.BorderWidth(1),
+		s.BorderColor(s.Transparent),
 	}
 	switch p.Variant {
 	case Outline:
-		e.Border(1, tk.Border)
+		attrs = append(attrs, s.BorderWidth(1), s.BorderColor(tk.Border))
 	case Muted:
-		e.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))
+		attrs = append(attrs, s.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5))))
+	}
+	var e ui.Element
+	if p.Group == Row {
+		attrs = append([]s.Attr{s.Align(s.Center)}, attrs...)
+		e = ui.Row().Style(attrs...)
+	} else {
+		e = ui.Column().Style(attrs...)
 	}
 	if p.Title != "" {
 		e.Label(p.Title)
@@ -78,64 +89,63 @@ func Item(c *ui.Context, p Props, content func()) ui.Element {
 
 // Media draws a leading element — an icon in a box, or a picture — centered in
 // a row and at the top of a column.
-func Media(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Center().Shrink(0)
+func Media(content func()) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 	e.Children(content)
 	return e
 }
 
 // Content draws the text: a Title, a Description, or a row of both with a
 // Group.
-func Content(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(2).Grow(1).Shrink(0)
+func Content(content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(2), s.Grow(1), s.NoShrink(true))
 	e.Children(content)
 	return e
 }
 
 // Title draws the item's heading, medium weight in the foreground color.
-func Title(c *ui.Context, text string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).FillWidth()
+func Title(text string) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Row().Style(s.Width(s.Fill))
 	e.Children(func() {
-		ui.Text(c, text).SingleLine().FontSize(14).FontWeight(500).
-			TextColor(tk.Foreground)
+		ui.Text(text).Style(s.SingleLine(true), s.FontSize(14), s.FontWeight(500), s.TextColor(tk.Foreground))
 	})
 	return e
 }
 
 // Description draws the muted line below the title.
-func Description(c *ui.Context, text string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).FillWidth()
+func Description(text string) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Row().Style(s.Width(s.Fill))
 	e.Children(func() {
-		ui.Text(c, text).SingleLine().FontSize(14).TextColor(tk.MutedForeground)
+		ui.Text(text).Style(s.SingleLine(true), s.FontSize(14), s.TextColor(tk.MutedForeground))
 	})
 	return e
 }
 
 // Actions draws the trailing buttons, at the row's end or under the text in a
 // column.
-func Actions(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Center().Gap(4).Shrink(0)
+func Actions(content func()) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.NoShrink(true))
 	e.Children(content)
 	return e
 }
 
 // Header draws a column item's header: media and text on a row.
-func Header(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).AlignItems(ui.Center).Gap(10).FillWidth().Shrink(0)
+func Header(content func()) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Width(s.Fill), s.NoShrink(true))
 	e.Children(content)
 	return e
 }
 
 // Footer draws a column item's footer: actions or meta on a row.
-func Footer(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Center().Gap(4).FillWidth().Shrink(0)
+func Footer(content func()) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Width(s.Fill), s.NoShrink(true))
 	e.Children(content)
 	return e
 }
 
 // Separator draws the hairline between a column item's parts.
-func Separator(c *ui.Context) ui.Element {
-	return ui.Box(c).Height(1).FillWidth().Background(theme.TokensOf(c).Border)
+func Separator() ui.Element {
+	return ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(theme.TokensOf().Border))
 }

@@ -3,6 +3,7 @@
 package navigationmenu
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -12,134 +13,164 @@ type Item struct {
 	// Label is the entry's text; link entries draw no chevron.
 	Label string
 	// Open is the flag of the panel an entry with a Panel opens.
-	Open *bool
+	Open *ui.Signal[bool]
 	// Panel builds that panel's content; nil makes a plain link.
 	Panel func()
 	// Active marks the entry as the page shown.
 	Active bool
+	// OnClick runs when a plain link entry (Panel == nil) is clicked.
+	OnClick func()
 }
 
 var chevron = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`))
 
-// Menu draws the bar and reports the link clicked, or -1. An entry with a panel
-// opens it below on a click, and a click elsewhere or Escape closes it.
-func Menu(c *ui.Context, items []Item) (ui.Element, int) {
-	tk := theme.TokensOf(c)
-	chosen := -1
-	root := ui.Row(c).Center().Gap(0).Role(ui.RoleNavigation)
+// Menu draws the navigation bar. An entry with a panel opens it below on a
+// click, and a click elsewhere or Escape closes it; a plain link entry invokes
+// its OnClick callback.
+func Menu(items []Item) ui.Element {
+	tk := theme.TokensOf()
+	anyOpen := func() bool {
+		for _, it := range items {
+			if it.Panel != nil && it.Open != nil && it.Open.Peek() {
+				return true
+			}
+		}
+		return false
+	}
+
+	root := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(0)).Role(ui.RoleNavigation)
 	root.Label("Main")
 	root.Children(func() {
-		// While a panel shows, the pointer over another entry with one opens
-		// that one, as shadcn's navigation menu follows the pointer.
-		anyOpen := false
-		for _, it := range items {
-			if it.Panel != nil && *it.Open {
-				anyOpen = true
-			}
-		}
 		for i, it := range items {
 			i, it := i, it
-			trigger := ui.Row(c).Center().Gap(4).Height(32).PaddingX(10).
-				Radius(tk.Radius).Shrink(0).Cursor(ui.CursorPointer)
-			if it.Active {
-				trigger.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))
-			} else if trigger.Hovered() || (it.Open != nil && *it.Open) {
-				trigger.Background(tk.Muted)
+			openAtPress := false
+
+			attrs := []s.Attr{
+				s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Height(32),
+				s.Padding(0, 10, 0, 10), s.Radius(tk.Radius), s.NoShrink(true),
+				s.Cursor(s.CursorPointer),
 			}
+			if it.Active {
+				attrs = append(attrs, s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
+					return theme.Over(t.Background, t.Muted.Alpha(0.5))
+				})))
+			} else {
+				attrs = append(attrs,
+					s.Background(func() s.Color {
+						if it.Open != nil && it.Open.Get() {
+							return theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })
+						}
+						return s.Transparent
+					}),
+					s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted }))),
+				)
+			}
+
+			trigger := ui.Row().Style(attrs...)
 			trigger.Children(func() {
-				ui.Text(c, it.Label).SingleLine().FontSize(14).FontWeight(500).
-					TextColor(tk.Foreground)
+				ui.Text(it.Label).Style(
+					s.SingleLine(true), s.FontSize(14), s.FontWeight(500),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+				)
 				if it.Panel != nil {
-					ui.Icon(c, chevron).FontSize(12).TextColor(tk.MutedForeground)
+					ui.Icon(chevron).Style(
+						s.FontSize(12),
+						s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+					)
 				}
 			})
-			// The click toggles what was open when the press began: the pointer
-			// down already hovers, and the hover below may open this panel
-			// before the release clicks. Without a press (keyboard) the
-			// snapshot follows the flag.
-			openAtPress := ui.Local(trigger, "openAtPress", func() bool { return false })
-			if it.Open != nil && !trigger.Pressed() && !trigger.Clicked() {
-				*openAtPress = *it.Open
-			}
-			// The click decides first, as the hover on the frame of a closing
-			// click must not reopen the panel.
-			switch {
-			case trigger.Clicked():
-				if it.Panel != nil {
-					want := !*openAtPress
+
+			var hoverOpenAt bool
+			trigger.OnPress(func(down bool) {
+				if down && it.Open != nil {
+					openAtPress = it.Open.Peek() && !hoverOpenAt
+					hoverOpenAt = false
+				}
+			})
+			trigger.OnClick(func() {
+				if it.Panel != nil && it.Open != nil {
+					want := !openAtPress
 					for j := range items {
-						if items[j].Panel != nil {
-							*items[j].Open = j == i && want
+						if items[j].Panel != nil && items[j].Open != nil {
+							items[j].Open.Set(j == i && want)
 						}
 					}
-					// An entry earlier in the bar built its panel already this
-					// frame; without another frame the closed one stays shown.
-					c.Invalidate()
-				} else {
-					chosen = i
+				} else if it.OnClick != nil {
+					it.OnClick()
 				}
-			case anyOpen && it.Panel != nil && !*it.Open && trigger.Hovered():
-				for j := range items {
-					if items[j].Panel != nil {
-						*items[j].Open = j == i
-					}
-				}
-				// The pointer may rest here: ask for the frame that drops the
-				// panels built before this flip, or they linger.
-				c.Invalidate()
-			}
-			if it.Panel == nil {
-				continue
-			}
-			ui.PopoverBase(c, trigger, it.Open, func(panel ui.Element) {
-				panel.MinWidth(200).Gap(2).Padding(4).Radius(tk.Radius+2).
-					Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
-					Border(1, tk.Foreground.Alpha(0.1)).
-					Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1))
-				panel.Children(it.Panel)
 			})
+			if it.Panel != nil && it.Open != nil {
+				trigger.OnHover(func(in bool) {
+					if !in {
+						hoverOpenAt = false
+						return
+					}
+					if anyOpen() && !it.Open.Peek() {
+						hoverOpenAt = true
+						for j := range items {
+							if items[j].Panel != nil && items[j].Open != nil {
+								items[j].Open.Set(j == i)
+							}
+						}
+					}
+				})
+				ui.PopoverBase(trigger, it.Open, func(panel ui.Element) {
+					panel.Style(
+						s.MinWidth(200), s.Gap(2), s.Padding(4), s.Radius(tk.Radius+2),
+						s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+						s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+						s.FontSize(14),
+						s.BorderWidth(1),
+						s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
+						s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
+					).Children(it.Panel)
+				})
+			}
 		}
 	})
-	return root, chosen
+	return root
 }
 
 // Link draws one entry of a panel: an icon, a title and a muted line under it,
-// as shadcn's navigation menu link.
-func Link(c *ui.Context, icon *ui.SVG, title, description string) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(8).Radius(tk.Radius - 4).
-		FillWidth().Cursor(ui.CursorPointer)
-	fg := tk.Foreground
-	if e.Hovered() {
-		e.Background(tk.Muted)
-	}
+// as shadcn's navigation menu link. Attach OnClick on the returned element.
+func Link(icon *ui.SVG, title, description string) ui.Element {
+	tk := theme.TokensOf()
+	fg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
+	e := ui.Row().Style(
+		s.Align(s.Center), s.Gap(8), s.Padding(8), s.Radius(tk.Radius-4),
+		s.Width(s.Fill), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted }))),
+	)
 	e.Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).FontSize(16).TextColor(fg)
+			ui.Icon(icon).Style(s.FontSize(16), s.TextColor(fg))
 		}
-		col := ui.Column(c).Gap(2).Grow(1)
+		col := ui.Column().Style(s.Gap(2), s.Grow(1))
 		col.Children(func() {
-			ui.Text(c, title).SingleLine().FontSize(14).FontWeight(500).TextColor(fg)
+			ui.Text(title).Style(s.SingleLine(true), s.FontSize(14), s.FontWeight(500), s.TextColor(fg))
 			if description != "" {
-				ui.Text(c, description).SingleLine().FontSize(12).
-					TextColor(tk.MutedForeground)
+				ui.Text(description).Style(
+					s.SingleLine(true), s.FontSize(12),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+				)
 			}
 		})
 	})
-	return e, e.Clicked()
+	return e
 }
 
 // Column draws a titled group of links inside a panel, as shadcn's row of
 // columns of links.
-func Column(c *ui.Context, title string, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).Gap(2).Grow(1).Shrink(0)
+func Column(title string, content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(2), s.Grow(1), s.NoShrink(true))
 	e.Children(func() {
 		if title != "" {
-			row := ui.Row(c).Padding(8, 8)
+			row := ui.Row().Style(s.Padding(8, 8))
 			row.Children(func() {
-				ui.Text(c, title).SingleLine().FontSize(12).FontWeight(500).
-					TextColor(tk.MutedForeground)
+				ui.Text(title).Style(
+					s.SingleLine(true), s.FontSize(12), s.FontWeight(500),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+				)
 			})
 		}
 		content()

@@ -3,6 +3,7 @@
 package scrollarea
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -15,17 +16,18 @@ type Props struct {
 }
 
 // ScrollArea draws the scrolling region; build the content inside content.
-func ScrollArea(c *ui.Context, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Scroll(c).Radius(tk.Radius)
+func ScrollArea(p Props, content func()) ui.Element {
+	tk := theme.TokensOf()
+	attrs := []s.Attr{s.Radius(tk.Radius)}
 	if p.Height > 0 {
-		e.Height(p.Height)
+		attrs = append(attrs, s.Height(p.Height))
 	}
 	if p.Width > 0 {
-		e.Width(p.Width)
+		attrs = append(attrs, s.Width(p.Width))
 	} else {
-		e.FillWidth()
+		attrs = append(attrs, s.Width(s.Fill))
 	}
+	e := ui.ScrollView().Style(attrs...)
 	e.Children(content)
 	return e
 }

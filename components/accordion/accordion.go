@@ -1,57 +1,92 @@
 // Package accordion is the shadcn/ui Accordion for MyGo: a list of collapsible
-// sections divided by hairlines, each with its own open flag the caller owns.
+// sections divided by hairlines, each with its own open signal the caller owns.
 package accordion
 
 import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// Item is one section: its title and the flag that opens it.
+// Item is one section: its title and the signal that opens it.
 type Item struct {
 	Title string
-	Open  *bool
+	Open  *ui.Signal[bool]
 }
 
 var chevron = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`))
 
-// Accordion draws the sections; content builds the panel of section i. As
-// shadcn's accordion, it has no box of its own: the sections are divided by a
-// hairline below each but the last.
-func Accordion(c *ui.Context, items []Item, content func(i int)) ui.Element {
-	tk := theme.TokensOf(c)
-	list := ui.Column(c).Shrink(0)
+var chevronMotion = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)}
+
+// Accordion draws the sections; content builds the panel of section i.
+func Accordion(items []Item, content func(i int)) ui.Element {
+	return accordion(items, content, false)
+}
+
+// Single is Accordion with one section open at a time, as shadcn's
+// type="single": a click that opens a section closes the others.
+func Single(items []Item, content func(i int)) ui.Element {
+	return accordion(items, content, true)
+}
+
+func accordion(items []Item, content func(i int), single bool) ui.Element {
+	list := ui.Column().Style(s.NoShrink(true))
 	list.Children(func() {
 		for i, it := range items {
-			section := ui.Column(c)
-			if i < len(items)-1 {
-				section.BorderWidth(0, 0, 1, 0).BorderColor(tk.Border)
-			}
 			i, it := i, it
-			section.Children(func() { item(c, tk, it, i, content) })
+			var secAttrs []s.Attr
+			if i < len(items)-1 {
+				secAttrs = append(secAttrs, s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })))
+			}
+			section := ui.Column().Style(secAttrs...)
+			section.Children(func() {
+				parts := ui.CollapsibleBase(it.Open)
+				hovered := ui.NewSignal(false)
+				rot := ui.AnimateTo(func() float32 {
+					if it.Open.Get() {
+						return 180
+					}
+					return 0
+				}, chevronMotion)
+				parts.Trigger.Style(s.Cursor(s.CursorPointer), s.Padding(10, 0)).FocusRing(false)
+				parts.Trigger.OnHover(hovered.Set)
+				if single {
+					parts.Trigger.OnChange(func() {
+						if it.Open.Peek() {
+							for j, other := range items {
+								if j != i {
+									other.Open.Set(false)
+								}
+							}
+						}
+					})
+				}
+				parts.Trigger.Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Width(s.Fill)).Children(func() {
+						ui.Text(it.Title).Style(
+							s.SingleLine(true),
+							s.Grow(1),
+							s.FontSize(14),
+							s.FontWeight(500),
+							s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+							s.Underline(hovered),
+						)
+						ui.Icon(chevron).Style(
+							s.FontSize(16),
+							s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+							ui.LivePose(func() s.Transform { return s.Transform{Rotate: rot.Get()} }),
+						)
+					})
+				})
+				parts.Panel(func(panel ui.Element) {
+					panel.Children(func() {
+						ui.Column().Style(s.Padding(0, 0, 10, 0)).Children(func() { content(i) })
+					})
+				})
+			})
 		}
 	})
 	return list
-}
-
-// item draws one section: its trigger row and, while open, its panel.
-func item(c *ui.Context, tk *theme.Tokens, it Item, i int, content func(i int)) {
-	parts := ui.CollapsibleBase(c, it.Open)
-	// The trigger is shadcn's py-2.5, text-sm font-medium, underlined on hover.
-	parts.Trigger.Cursor(ui.CursorPointer).FocusRing(false).PaddingY(10)
-	parts.Trigger.Children(func() {
-		row := ui.Row(c).Center().Gap(8).FillWidth()
-		row.Children(func() {
-			label := ui.Text(c, it.Title).SingleLine().Grow(1).FontSize(14).
-				FontWeight(500).TextColor(tk.Foreground)
-			if parts.Trigger.Hovered() {
-				label.Underline()
-			}
-			ui.Icon(c, chevron).FontSize(16).TextColor(tk.MutedForeground).
-				Rotate(180 * parts.Progress())
-		})
-	})
-	parts.Panel(func() {
-		ui.Column(c).PaddingBottom(10).Children(func() { content(i) })
-	})
 }

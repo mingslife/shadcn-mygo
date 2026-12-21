@@ -5,22 +5,74 @@ package progress
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 var fill = ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)}
 
+func staticFloat[V ui.FloatValue](v V) (float64, bool) {
+	switch x := any(v).(type) {
+	case float64:
+		return x, true
+	case float32:
+		return float64(x), true
+	case int:
+		return float64(x), true
+	default:
+		return 0, false
+	}
+}
+
+func readFloat[V ui.FloatValue](v V) float64 {
+	switch x := any(v).(type) {
+	case float64:
+		return x
+	case float32:
+		return float64(x)
+	case int:
+		return float64(x)
+	case func() float64:
+		return x()
+	case *ui.Signal[float64]:
+		return x.Get()
+	case *ui.Memo[float64]:
+		return x.Get()
+	case *ui.Async[float64]:
+		return x.Get()
+	default:
+		return 0
+	}
+}
+
 // Progress draws the bar at value percent (0..100). Width comes from the
-// caller (FillWidth or Width); the track is 8 DIPs tall.
-func Progress(c *ui.Context, value float64) ui.Element {
-	tk := theme.TokensOf(c)
-	v := float32(max(0, min(100, value)))
-	track := ui.Box(c).Height(8).Radius(999).
-		Background(theme.Over(tk.Background, tk.Primary.Alpha(0.2))).Shrink(0)
+// caller (s.Width(s.Fill) or s.Width(...)); the track is 8 DIPs tall.
+func Progress[V ui.FloatValue](value V) ui.Element {
+	tk := theme.TokensOf()
+	track := ui.Box().Style(s.Height(8), s.Radius(999), s.Background(theme.Over(tk.Background, tk.Primary.Alpha(0.2))), s.NoShrink(true))
+	if sv, ok := staticFloat(value); ok {
+		pct := float32(max(0, min(100, sv)))
+		track.Children(func() {
+			ui.Box().Style(
+				s.Height(s.Fill),
+				s.Radius(999),
+				s.Background(tk.Primary),
+				s.Width(s.Percent(pct)),
+			)
+		})
+		return track
+	}
+	w := ui.AnimateTo(func() float32 {
+		return float32(max(0, min(100, readFloat(value))))
+	}, fill)
 	track.Children(func() {
-		bar := ui.Box(c).FillHeight().Radius(999).Background(tk.Primary)
-		bar.WidthPercent(bar.AnimateTo("v", v, fill))
+		ui.Box().Style(
+			s.Height(s.Fill),
+			s.Radius(999),
+			s.Background(tk.Primary),
+			s.Width(func() s.Length { return s.Percent(w.Get()) }),
+		)
 	})
 	return track
 }

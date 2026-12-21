@@ -3,19 +3,20 @@ package command
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 func TestItemClickIsChosen(t *testing.T) {
-	state := &State{Highlighted: -1, Chosen: -1}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Command(c, state, Props{Placeholder: "Type a command...", Width: 320}, func() {
-				Group(c, "Suggestions", func() {
-					Item(c, state, 0, "Calendar", nil)
-					Item(c, state, 1, "Search Emoji", nil)
+	state := NewState()
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Command(state, Props{Placeholder: "Type a command...", Width: 320}, func() {
+				Group("Suggestions", func() {
+					Item(state, 0, "Calendar", nil)
+					Item(state, 1, "Search Emoji", nil)
 				})
 			})
 		})
@@ -23,7 +24,7 @@ func TestItemClickIsChosen(t *testing.T) {
 	if err := tt.Click("Search Emoji"); err != nil {
 		t.Fatal(err)
 	}
-	if state.Chosen != 1 {
-		t.Errorf("chosen = %d, want 1", state.Chosen)
+	if state.Chosen.Get() != 1 {
+		t.Errorf("chosen = %d, want 1", state.Chosen.Get())
 	}
 }

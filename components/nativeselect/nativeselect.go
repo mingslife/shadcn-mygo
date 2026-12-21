@@ -3,6 +3,7 @@
 package nativeselect
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -16,20 +17,26 @@ type Props struct {
 	Title string
 }
 
-// Select draws a platform select choosing among options into *selected.
-func Select(c *ui.Context, selected *string, options []string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Select(c, selected, options)
+// Select draws a platform select choosing among options into selected.
+func Select(selected *ui.Signal[string], options []string, p Props) ui.Element {
+	tk := theme.TokensOf()
 	w := p.Width
 	if w == 0 {
 		w = 200
 	}
-	e.Width(w).Height(32).Radius(tk.Radius).FontSize(14).TextColor(tk.Foreground)
+	attrs := []s.Attr{
+		s.Width(w), s.Height(32), s.Radius(tk.Radius), s.FontSize(14),
+		s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+	}
+	if p.Disabled {
+		attrs = append(attrs, s.Opacity(0.5))
+	}
+	e := ui.Select(selected, options).Style(attrs...)
 	if p.Title != "" {
 		e.Label(p.Title)
 	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
+		e.Disabled(true)
 	}
 	return e
 }

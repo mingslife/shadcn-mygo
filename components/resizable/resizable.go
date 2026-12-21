@@ -5,6 +5,7 @@
 package resizable
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -24,40 +25,35 @@ const (
 // drags into it. A double click puts it back at 50, and the arrows move it once
 // the divider has the keyboard focus.
 //
-//	rs.Group(c, &app.listPercent, rs.Horizontal, app.list, app.detail)
-//
 // The group fills the room it is given, so give it a size, as shadcn's panel
 // group takes one from its parent.
-func Group(c *ui.Context, percent *float32, o Orientation, first, second func()) ui.Element {
-	var e ui.Element
+func Group(percent *ui.Signal[float32], o Orientation, first, second func()) ui.Element {
 	if o == Vertical {
 		// Stacked, the split takes the room its parent gives with Grow, as the
 		// split view's vertical example does.
-		e = ui.SplitVerticalPercent(c, percent, first, second).Grow(1)
-	} else {
-		e = ui.SplitPercent(c, percent, first, second).Fill()
+		return ui.SplitVerticalPercent(percent, first, second).Reset(50).Style(s.Grow(1))
 	}
-	e.SplitReset(50)
-	return e
+	return ui.SplitPercent(percent, first, second).Reset(50).Style(s.Width(s.Fill), s.Height(s.Fill))
 }
 
 // Pane draws one pane's box: a surface the content fills, so that a nested
 // Group fills the pane too. The group's dividers are its own, so a pane draws
 // no edge; wrap the group in a bordered, rounded box for shadcn's frame.
-func Pane(c *ui.Context, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).FillWidth().FillHeight().Background(tk.Background)
+func Pane(content func()) ui.Element {
+	e := ui.Column().Style(
+		s.Width(s.Fill), s.Height(s.Fill),
+		s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+	)
 	e.Children(content)
 	return e
 }
 
 // HandleIcon is the grip shadcn draws in the middle of its handle: a short
 // rounded bar, which a pane can draw beside the divider.
-func HandleIcon(c *ui.Context, o Orientation) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Size(4, 24).Radius(4).Background(tk.Border)
+func HandleIcon(o Orientation) ui.Element {
+	bg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })
 	if o == Vertical {
-		e = ui.Box(c).Size(24, 4).Radius(4).Background(tk.Border)
+		return ui.Box().Style(s.Width(24), s.Height(4), s.Radius(4), s.Background(bg))
 	}
-	return e
+	return ui.Box().Style(s.Width(4), s.Height(24), s.Radius(4), s.Background(bg))
 }

@@ -20,7 +20,7 @@ Beautifully designed, accessible components with thoughtful defaults — drawn o
 ## Requirements
 
 - Go **1.27.3** or later
-- [MyGo](https://github.com/egoist/mygo) **v0.11.1** (pulled in automatically as a dependency)
+- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.14** (pulled in automatically as a dependency)
 
 ## Installation
 
@@ -179,7 +179,15 @@ ui.Column(c).Fill().Background(tk.Background).Children(func() {
 
 ### Navigation and overlays
 
-`accordion` · `breadcrumb` · `button` · `buttongroup` · `carousel` · `collapsible` · `command` · `contextmenu` · `dialog` · `direction` · `dropdownmenu` · `hovercard` · `menubar` · `navigationmenu` · `pagination` · `popover` · `sheet` · `sidebar` · `tabs` · `tooltip`
+`accordion` · `breadcrumb` · `button` · `buttongroup` · `carousel` · `collapsible` · `command` · `contextmenu` · `dialog` · `direction` · `drawer` · `dropdownmenu` · `hovercard` · `menubar` · `navigationmenu` · `pagination` · `popover` · `sheet` · `sidebar` · `tabs` · `tooltip`
+
+### AI Elements
+
+`chainofthought` · `chat` · `checkpoint` · `confirmation` · `contextcard` · `filetree` · `inlinecitation` · `modelselector` · `plan` · `promptinput` · `queue` · `reasoning` · `sources` · `stacktrace` · `subagent` · `suggestion` · `task` · `terminal` · `testresults` · `tool`
+
+### Utilities
+
+`scrollfade` · `shimmer`
 
 ### Layout and data
 

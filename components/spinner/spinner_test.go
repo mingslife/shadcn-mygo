@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -29,10 +30,10 @@ func inkCenter(img *image.RGBA) (float32, float32) {
 }
 
 func TestSpinRotatesForever(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Spinner(c).FontSize(48)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Spinner().Style(s.FontSize(48))
 		})
 	}, 320, 200)
 	x0, y0 := inkCenter(tt.Image())

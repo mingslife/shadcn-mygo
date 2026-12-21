@@ -3,41 +3,41 @@ package contextmenu
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 type harness struct {
 	tt   *ui.Tester
-	open bool
+	open *ui.Signal[bool]
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		tk := theme.TokensOf(c)
-		ui.Column(c).Fill().Padding(40).Children(func() {
-			area := ui.Box(c).Width(320).Height(140).Border(1, tk.Border)
-			Area(c, area, &h.open, Props{Width: 180}, func() {
-				Item(c, "Back", ItemProps{Shortcut: "⌘["})
-				Item(c, "Reload", ItemProps{Shortcut: "⌘R"})
-				Separator(c)
-				Item(c, "Inspect", ItemProps{})
+	h := &harness{open: ui.NewSignal(false)}
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(40)).Children(func() {
+			area := ui.Box().Style(
+				s.Width(320), s.Height(140), s.BorderWidth(1),
+				s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
+			)
+			Area(area, h.open, Props{Width: 180}, func() {
+				Item("Back", ItemProps{Shortcut: "⌘["})
+				Item("Reload", ItemProps{Shortcut: "⌘R"})
+				Separator()
+				Item("Inspect", ItemProps{})
 			})
 		})
 	}, 400, 240)
 	return h
 }
 
-// The menu opens where the secondary button pressed, not at a corner of the
-// area it belongs to: the area starts at (40, 40), so pressing at (200, 100)
-// puts the first item just below and right of that point.
 func TestOpensAtPointer(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
-	if !h.open {
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
+	if !h.open.Get() {
 		t.Fatal("right-clicking the area did not open the menu")
 	}
 	r, ok := h.tt.Find("Back")
@@ -52,13 +52,10 @@ func TestOpensAtPointer(t *testing.T) {
 	}
 }
 
-// Right-clicking elsewhere in the area moves the menu there.
 func TestFollowsPointer(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
-	// Away from the panel that the first press opened, inside the area and
-	// with room below for the panel.
-	h.tt.RightClickAt(60, 60)
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
+	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
 	r, ok := h.tt.Find("Back")
 	if !ok {
 		t.Fatal("the menu closed rather than moving")
@@ -71,22 +68,20 @@ func TestFollowsPointer(t *testing.T) {
 	}
 }
 
-// A press elsewhere closes the menu.
 func TestPressElsewhereCloses(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
-	h.tt.ClickAt(20, 220)
-	if h.open {
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
+	h.tt.ClickAt(ui.Point{X: 20, Y: 220})
+	if h.open.Get() {
 		t.Error("a press away from the menu did not close it")
 	}
 }
 
-// Escape closes the menu.
 func TestEscapeCloses(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
 	h.tt.Key(0, ui.KeyEscape)
-	if h.open {
+	if h.open.Get() {
 		t.Error("Escape did not close the menu")
 	}
 }

@@ -3,6 +3,7 @@
 package menubar
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/dropdownmenu"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -12,7 +13,7 @@ import (
 // the items its content builds.
 type Menu struct {
 	Title   string
-	Open    *bool
+	Open    *ui.Signal[bool]
 	Content func()
 	// Width sets its panel's width; 0 fits the content.
 	Width float32
@@ -20,71 +21,94 @@ type Menu struct {
 
 // Bar draws the menus on a row; opening one closes the others, as a menu bar
 // shows one at a time. Items are the Dropdown Menu's.
-func Bar(c *ui.Context, menus []Menu) ui.Element {
-	tk := theme.TokensOf(c)
-	bar := ui.Row(c).Center().Gap(0).Height(32).Padding(3).Radius(tk.Radius).
-		Border(1, tk.Border).Shrink(0)
-	bar.Children(func() {
-		// Whether the bar shows a menu now: while it does, the pointer over
-		// another title opens that one, as a menu bar follows the pointer
-		// across its titles.
-		anyOpen := false
+func CheckItem[V ui.BoolValue](label string, checked V) ui.Element {
+	return dropdownmenu.CheckItem(label, checked)
+}
+
+func Bar(menus []Menu) ui.Element {
+	tk := theme.TokensOf()
+	anyOpen := func() bool {
 		for _, m := range menus {
-			anyOpen = anyOpen || *m.Open
+			if m.Open != nil && m.Open.Peek() {
+				return true
+			}
 		}
+		return false
+	}
+
+	bar := ui.Row().Style(
+		s.Align(s.Center), s.Justify(s.Center), s.Gap(0), s.Height(32),
+		s.Padding(3), s.Radius(tk.Radius), s.BorderWidth(1),
+		s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
+		s.NoShrink(true),
+	)
+	bar.Children(func() {
 		for _, m := range menus {
 			m := m
-			trigger := ui.ButtonBase(c).Padding(2, 6).Radius(tk.Radius - 4).
-				FocusRing(false).Cursor(ui.CursorPointer).Shrink(0)
-			// An open menu keeps its muted fill, as aria-expanded does.
-			if *m.Open || trigger.Hovered() {
-				trigger.Background(tk.Muted)
-			}
-			trigger.Children(func() {
-				ui.Text(c, m.Title).SingleLine().FontSize(14).FontWeight(500).
-					TextColor(tk.Foreground)
+			openAtPress := false
+			trigger := ui.ButtonBase().Style(
+				s.Padding(2, 6), s.Radius(tk.Radius-4),
+				s.Cursor(s.CursorPointer), s.NoShrink(true),
+				s.Background(func() s.Color {
+					if m.Open != nil && m.Open.Get() {
+						return theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })
+					}
+					return s.Transparent
+				}),
+				s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted }))),
+			).FocusRing(false)
+
+			trigger.OnPress(func(down bool) {
+				if down && m.Open != nil {
+					openAtPress = m.Open.Peek()
+				}
 			})
-			// The pointer down already hovers, and the hover below may open this
-			// menu before the release clicks: the click toggles what was open
-			// when the press began, not what the hover made of it. Keyboard
-			// activation has no press, so the snapshot follows the flag then.
-			openAtPress := ui.Local(trigger, "openAtPress", func() bool { return false })
-			if !trigger.Pressed() && !trigger.Clicked() {
-				*openAtPress = *m.Open
-			}
-			// The click decides first: a hover on the frame of the click must
-			// not reopen what the click just closed. Opening this one closes
-			// the rest, which dropdownmenu.Menu cannot do as it toggles its own.
-			switch {
-			case trigger.Clicked():
-				want := !*openAtPress
-				for j := range menus {
-					*menus[j].Open = false
+			trigger.OnClick(func() {
+				if m.Open == nil {
+					return
 				}
-				*m.Open = want
-				// A menu earlier in the bar built its panel already this frame;
-				// without another frame the closed one stays on screen.
-				c.Invalidate()
-			case anyOpen && !*m.Open && trigger.Hovered():
+				want := !openAtPress
 				for j := range menus {
-					*menus[j].Open = false
+					if menus[j].Open != nil {
+						menus[j].Open.Set(false)
+					}
 				}
-				*m.Open = true
-				// The pointer may rest here: ask for the frame that drops the
-				// panels built before this flip, or they linger.
-				c.Invalidate()
-			}
-			ui.PopoverBase(c, trigger, m.Open, func(panel ui.Element) {
+				m.Open.Set(want)
+			})
+			trigger.OnHover(func(in bool) {
+				if in && m.Open != nil && anyOpen() && !m.Open.Peek() {
+					for j := range menus {
+						if menus[j].Open != nil {
+							menus[j].Open.Set(false)
+						}
+					}
+					m.Open.Set(true)
+				}
+			})
+
+			trigger.Children(func() {
+				ui.Text(m.Title).Style(
+					s.SingleLine(true), s.FontSize(14), s.FontWeight(500),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+				)
+			})
+
+			ui.PopoverBase(trigger, m.Open, func(panel ui.Element) {
+				attrs := []s.Attr{
+					s.Gap(2), s.Padding(4), s.Radius(tk.Radius),
+					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+					s.FontSize(14),
+					s.BorderWidth(1),
+					s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
+					s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
+				}
 				if m.Width > 0 {
-					panel.Width(m.Width)
+					attrs = append(attrs, s.Width(m.Width))
 				} else {
-					panel.MinWidth(128)
+					attrs = append(attrs, s.MinWidth(128))
 				}
-				panel.Gap(2).Padding(4).Radius(tk.Radius).
-					Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
-					Border(1, tk.Foreground.Alpha(0.1)).
-					Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1))
-				panel.Children(m.Content)
+				panel.Style(attrs...).Children(m.Content)
 			})
 		}
 	})
@@ -93,12 +117,12 @@ func Bar(c *ui.Context, menus []Menu) ui.Element {
 
 // Re-export the item builders so a page imports one package.
 var (
-	Item      = dropdownmenu.Item
-	CheckItem = dropdownmenu.CheckItem
+	Item = dropdownmenu.Item
+
 	SubMenu   = dropdownmenu.SubMenu
 	Separator = dropdownmenu.Separator
 	Label     = dropdownmenu.Label
 )
 
-// ItemProps configures an item row.
+// ItemProps configures an item row: its icon, shortcut and colors.
 type ItemProps = dropdownmenu.ItemProps

@@ -5,6 +5,7 @@ package pagination
 import (
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	btn "github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -23,51 +24,62 @@ var (
 )
 
 // Pagination draws the pages of count, marking page (1-based) current, and
-// writes the page clicked into *page.
-func Pagination(c *ui.Context, page *int, count int, p Props) ui.Element {
+// writes the page clicked into page.
+func Pagination(page *ui.Signal[int], count int, p Props) ui.Element {
 	siblings := p.Siblings
 	if siblings <= 0 {
 		siblings = 1
 	}
-	e := ui.Row(c).Center().Gap(2).Role(ui.RoleNavigation)
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(2)).Role(ui.RoleNavigation)
 	e.Label("Pagination")
 	e.Children(func() {
-		// Previous and Next take the place of a number, as shadcn's, and go
-		// quiet at either end of the trail.
-		if btn.Button(c, "Previous", btn.ButtonProps{
-			Variant: btn.Ghost, Size: btn.SizeSM, Icon: chevronLeft,
-			Disabled: *page <= 1,
-		}).Clicked() {
-			*page--
-		}
+		ui.Dynamic(func() {
+			cur := page.Get()
+			// Previous and Next take the place of a number, as shadcn's, and go
+			// quiet at either end of the trail.
+			btn.Button("Previous", btn.ButtonProps{
+				Variant: btn.Ghost, Size: btn.SizeSM, Icon: chevronLeft,
+				Disabled: cur <= 1,
+			}).OnClick(func() {
+				if p := page.Peek(); p > 1 {
+					page.Set(p - 1)
+				}
+			})
 
-		for _, n := range trail(*page, count, siblings) {
-			if n == 0 {
-				ui.Row(c).Size(32, 32).Center().Children(func() {
-					ui.Icon(c, more).FontSize(16).TextColor(theme.TokensOf(c).Foreground)
+			for _, n := range trail(cur, count, siblings) {
+				n := n
+				if n == 0 {
+					ui.Row().Style(s.Width(32), s.Height(32), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Icon(more).Style(
+							s.FontSize(16),
+							s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+						)
+					})
+					continue
+				}
+				if n == cur {
+					// The current page is outlined, as aria-current="page".
+					btn.Button(strconv.Itoa(n), btn.ButtonProps{
+						Variant: btn.Outline, Size: btn.SizeIconSM,
+					})
+					continue
+				}
+				btn.Button(strconv.Itoa(n), btn.ButtonProps{
+					Variant: btn.Ghost, Size: btn.SizeIconSM,
+				}).OnClick(func() {
+					page.Set(n)
 				})
-				continue
 			}
-			if n == *page {
-				// The current page is outlined, as aria-current="page".
-				btn.Button(c, strconv.Itoa(n), btn.ButtonProps{
-					Variant: btn.Outline, Size: btn.SizeIconSM,
-				})
-				continue
-			}
-			if btn.Button(c, strconv.Itoa(n), btn.ButtonProps{
-				Variant: btn.Ghost, Size: btn.SizeIconSM,
-			}).Clicked() {
-				*page = n
-			}
-		}
 
-		if btn.Button(c, "Next", btn.ButtonProps{
-			Variant: btn.Ghost, Size: btn.SizeSM, Icon: chevronRight,
-			Disabled: *page >= count,
-		}).Clicked() {
-			*page++
-		}
+			btn.Button("Next", btn.ButtonProps{
+				Variant: btn.Ghost, Size: btn.SizeSM, Icon: chevronRight,
+				Disabled: cur >= count,
+			}).OnClick(func() {
+				if p := page.Peek(); p < count {
+					page.Set(p + 1)
+				}
+			})
+		})
 	})
 	return e
 }

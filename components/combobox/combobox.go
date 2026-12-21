@@ -1,12 +1,13 @@
 // Package combobox is the shadcn/ui Combobox for MyGo: a text field that
 // filters its options as the user types, choosing one into the caller's
-// string. Typing and searching happen in place, as in the base UI version, and
-// the list opens below the field.
+// string signal. Typing and searching happen in place, as in the base UI
+// version, and the list opens below the field.
 package combobox
 
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -15,10 +16,27 @@ import (
 // highlight.
 type State struct {
 	// Query is the field's text, which filters the options.
-	Query string
+	Query *ui.Signal[string]
 	// Highlighted is the index, among the options shown, that Enter chooses;
 	// -1 for none.
-	Highlighted int
+	Highlighted *ui.Signal[int]
+}
+
+// NewState creates an initialized combobox State.
+func NewState() *State {
+	return &State{
+		Query:       ui.NewSignal(""),
+		Highlighted: ui.NewSignal(-1),
+	}
+}
+
+func (s *State) ensure() {
+	if s.Query == nil {
+		s.Query = ui.NewSignal("")
+	}
+	if s.Highlighted == nil {
+		s.Highlighted = ui.NewSignal(-1)
+	}
 }
 
 type Props struct {
@@ -36,164 +54,219 @@ type Props struct {
 
 var chevronDown = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`))
 
-var transition = ui.ElementTransition{
-	Duration: 150 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.4, 0, 0.2, 1),
-	Colors:   true,
+var colorTransition = &ui.Transition{
+	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)},
+	Colors:    true,
 }
 
-// life is what a combobox did last frame: opening clears the field so that
-// every option shows, and closing puts the chosen one back.
-type life struct{ open bool }
+type shownOpt struct {
+	index int
+	label string
+}
 
-var lives = map[*bool]*life{}
-
-// Combobox draws the field and the list under it while *open, choosing into
-// selected. The caller's open flag is honoured but not required: pressing the
-// field, typing in it, or pressing the chevron opens the list.
-func Combobox(c *ui.Context, selected *string, open *bool, s *State, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+// Combobox draws the field and the list under it while open is true, choosing
+// into selected. Pressing the field, typing in it, or pressing the chevron
+// opens the list.
+func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], st *State, p Props) ui.Element {
+	tk := theme.TokensOf()
+	st.ensure()
 	w := p.Width
 	if w == 0 {
 		w = 224
 	}
-	l := lives[open]
-	if l == nil {
-		l = &life{open: *open}
-		lives[open] = l
-	}
-	if *open && !l.open {
-		s.Query, s.Highlighted = "", -1
-	}
-	if !*open && l.open {
-		s.Query = *selected
-	}
-	l.open = *open
 
-	// The options the field's text leaves, which the list shows and the arrow
-	// keys walk.
-	shown := make([]string, 0, len(p.Options))
-	for _, opt := range p.Options {
-		if containsFold(opt, s.Query) {
-			shown = append(shown, opt)
+	// Opening clears the field so every option shows; closing restores selected.
+	ui.Watch(open.Get, func(isOpen, wasOpen bool) {
+		if isOpen && !wasOpen {
+			st.Query.Set("")
+			st.Highlighted.Set(-1)
+		} else if !isOpen && wasOpen {
+			st.Query.Set(selected.Peek())
 		}
+	})
+
+	shown := func() []shownOpt {
+		q := st.Query.Get()
+		out := make([]shownOpt, 0, len(p.Options))
+		for _, opt := range p.Options {
+			if containsFold(opt, q) {
+				out = append(out, shownOpt{index: len(out), label: opt})
+			}
+		}
+		return out
+	}
+
+	shownPeek := func() []string {
+		q := st.Query.Peek()
+		out := make([]string, 0, len(p.Options))
+		for _, opt := range p.Options {
+			if containsFold(opt, q) {
+				out = append(out, opt)
+			}
+		}
+		return out
 	}
 
 	choose := func(opt string) {
-		*selected = opt
-		s.Query = opt
-		s.Highlighted = -1
-		*open = false
-		l.open = false
+		selected.Set(opt)
+		st.Query.Set(opt)
+		st.Highlighted.Set(-1)
+		open.Set(false)
 	}
 
-	// The field: shadcn's input with the chevron inside its right edge.
-	row := ui.Row(c).AlignItems(ui.Center).Height(32).Width(w).PaddingX(10).Gap(6).
-		Radius(tk.Radius).FocusRing(false).Transition(transition)
-	bg := ui.Transparent
-	if tk.Dark {
-		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
-	}
-	row.Background(bg)
-	var field, chevron ui.Element
+	row := ui.Row().Style(
+		style.Align(style.Center), style.Height(32), style.Width(w),
+		style.Padding(0, 10, 0, 10), style.Gap(6), style.Radius(tk.Radius),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.3))
+			}
+			return style.Transparent
+		})),
+		style.BorderWidth(1),
+		style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input })),
+		style.FocusWithin(
+			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring })),
+			style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring.Alpha(0.5) })}),
+		),
+		ui.Animate(colorTransition),
+	).FocusRing(false)
+
+	var field ui.Element
 	row.Children(func() {
-		field = ui.TextInputBase(c, &s.Query).Height(30).Grow(1).FontSize(14).
-			TextColor(tk.Foreground).FocusRing(false).
-			Border(0, ui.Transparent).Background(ui.Transparent)
+		ti := ui.TextInputBase(st.Query)
 		if p.Placeholder != "" {
-			field.Placeholder(p.Placeholder)
+			ti.Placeholder(p.Placeholder)
 		}
+		ti.OnSubmit(func() {
+			if !open.Peek() {
+				return
+			}
+			list := shownPeek()
+			hi := st.Highlighted.Peek()
+			if hi >= 0 && hi < len(list) {
+				choose(list[hi])
+			}
+		})
+		field = ti.Style(
+			style.Height(30), style.Grow(1), style.FontSize(14),
+			style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+			style.BorderWidth(0), style.BorderColor(style.Transparent), style.Background(style.Transparent),
+		).FocusRing(false)
 		if p.Title != "" {
 			field.Label(p.Title)
 		}
-		chevron = ui.ButtonBase(c).Size(16, 16).Radius(tk.Radius - 4).
-			FocusRing(false).TabStop(false).Cursor(ui.CursorPointer).
-			Background(ui.Transparent)
+		field.OnPressInside(func() {
+			if !open.Peek() {
+				open.Set(true)
+			}
+		})
+		field.OnChange(func() {
+			if !open.Peek() {
+				open.Set(true)
+			}
+		})
+		field.OnShortcut(0, ui.KeyDown, func() {
+			if !open.Peek() {
+				return
+			}
+			list := shownPeek()
+			if len(list) == 0 {
+				return
+			}
+			st.Highlighted.Set((st.Highlighted.Peek() + 1) % len(list))
+		})
+		field.OnShortcut(0, ui.KeyUp, func() {
+			if !open.Peek() {
+				return
+			}
+			list := shownPeek()
+			if len(list) == 0 {
+				return
+			}
+			hi := st.Highlighted.Peek()
+			if hi <= 0 {
+				st.Highlighted.Set(len(list) - 1)
+			} else {
+				st.Highlighted.Set(hi - 1)
+			}
+		})
+
+		chevron := ui.ButtonBase().Style(
+			style.Width(16), style.Height(16), style.Radius(tk.Radius-4),
+			style.Cursor(style.CursorPointer), style.Background(style.Transparent),
+		).FocusRing(false).TabStop(false)
+		chevron.OnClick(func() {
+			next := !open.Peek()
+			open.Set(next)
+			if next {
+				field.Focus()
+			}
+		})
 		chevron.Children(func() {
-			ui.Icon(c, chevronDown).FontSize(16).TextColor(tk.MutedForeground)
+			ui.Icon(chevronDown).Style(
+				style.FontSize(16),
+				style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+			)
 		})
 	})
 
-	switch {
-	case field.PressedInside():
-		// Pressing the field shows every option, ready to type over.
-		if !*open {
-			*open = true
-			s.Query, s.Highlighted = "", -1
-		}
-	case chevron.Clicked():
-		*open = !*open
-		if *open {
-			s.Query, s.Highlighted = "", -1
-			field.Focus()
-		}
-	}
-	// Typing with the list shut opens it, over what was typed.
-	if field.Changed() && !*open {
-		*open = true
-	}
-
-	if row.FocusWithin() {
-		row.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
-	} else {
-		row.Border(1, tk.Input)
-	}
-
-	ui.PopoverBase(c, row, open, func(panel ui.Element) {
-		panel.Width(w).Padding(4).Gap(2).Radius(tk.Radius+2).Clip().Margin(4, 0, 0, 0).Background(tk.Background).Border(1, tk.Foreground.Alpha(0.1)).
-			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
-			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1))
+	ui.PopoverBase(row, open, func(panel ui.Element) {
+		panel.Style(
+			style.Width(w), style.Padding(4), style.Gap(2), style.Radius(tk.Radius+2),
+			style.Overflow(style.Clip), style.Margin(4, 0, 0, 0),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+			style.BorderWidth(1),
+			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })),
+			style.Shadow(
+				style.BoxShadow{X: 0, Y: 10, Blur: 15, Spread: -3, Color: style.RGBA(0, 0, 0, 0.1)},
+				style.BoxShadow{X: 0, Y: 4, Blur: 6, Spread: -4, Color: style.RGBA(0, 0, 0, 0.1)},
+			),
+		)
 		panel.Children(func() {
-			if len(shown) == 0 {
+			ui.Show(func() bool { return len(shown()) == 0 }, func() {
 				empty := p.Empty
 				if empty == "" {
 					empty = "No items found."
 				}
-				ui.Text(c, empty).FontSize(14).Padding(6, 8).
-					TextColor(tk.MutedForeground)
-				return
-			}
-			for i, opt := range shown {
-				i, opt := i, opt
-				item := ui.Row(c).AlignItems(ui.Center).Padding(6, 8).
-					Radius(tk.Radius - 4).Cursor(ui.CursorPointer).FillWidth()
-				fg := tk.Foreground
-				if s.Highlighted == i {
-					item.Background(tk.Accent)
-					fg = tk.AccentForeground
-				}
-				item.Children(func() {
-					ui.Text(c, opt).SingleLine().FontSize(14).TextColor(fg)
+				ui.Text(empty).Style(
+					style.FontSize(14), style.Padding(6, 8),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+				)
+			}, func() {
+				ui.For(shown, func(o shownOpt) string { return o.label }, func(o shownOpt) {
+					item := ui.Row().Style(
+						style.Align(style.Center), style.Padding(6, 8), style.Radius(tk.Radius-4),
+						style.Cursor(style.CursorPointer), style.Width(style.Fill),
+						style.Background(func() style.Color {
+							if st.Highlighted.Get() == o.index {
+								return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Accent })
+							}
+							return style.Transparent
+						}),
+						style.TextColor(func() style.Color {
+							if st.Highlighted.Get() == o.index {
+								return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.AccentForeground })
+							}
+							return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })
+						}),
+					)
+					item.OnHover(func(in bool) {
+						if in {
+							st.Highlighted.Set(o.index)
+						}
+					})
+					item.OnClick(func() {
+						choose(o.label)
+					})
+					item.Children(func() {
+						ui.Text(o.label).Style(style.SingleLine(true), style.FontSize(14))
+					})
 				})
-				if item.Hovered() {
-					s.Highlighted = i
-				}
-				if item.Clicked() {
-					choose(opt)
-				}
-			}
+			})
 		})
 	})
 
-	// The arrow keys walk the list and Enter chooses, while the field has the
-	// focus and the list shows. A single-line input keeps Enter for itself, as
-	// Submitted reports.
-	if *open && len(shown) > 0 {
-		switch {
-		case field.Shortcut(0, ui.KeyDown):
-			s.Highlighted = (s.Highlighted + 1) % len(shown)
-		case field.Shortcut(0, ui.KeyUp):
-			if s.Highlighted <= 0 {
-				s.Highlighted = len(shown) - 1
-			} else {
-				s.Highlighted--
-			}
-		case field.Submitted():
-			if s.Highlighted >= 0 && s.Highlighted < len(shown) {
-				choose(shown[s.Highlighted])
-			}
-		}
-	}
 	return row
 }
 

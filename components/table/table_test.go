@@ -3,6 +3,7 @@ package table
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -19,30 +20,29 @@ var rows = []row{
 	{"INV003", "Unpaid", "$350.00"},
 }
 
-func table(selected int) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Table(c, Props{}, func() {
-				Header(c, func() {
-					Row(c, func() {
-						HeaderCell(c, "Invoice")
-						HeaderCell(c, "Status")
-						HeaderCell(c, "Amount")
+func table(selected int) func() {
+	return func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Table(Props{}, func() {
+				Header(func() {
+					Row(func() {
+						HeaderCell("Invoice")
+						HeaderCell("Status")
+						HeaderCell("Amount")
 					})
 				})
-				Body(c, func() {
+				Body(func() {
 					for i, r := range rows {
 						i := i
-						e := SelectedRow(c, i == selected, func() {
-							Cell(c, r.invoice)
-							Cell(c, r.status)
-							CellElement(c, func() {
-								ui.Text(c, r.amount).FontSize(14).TextAlign(ui.End).
-									FillWidth().TextColor(theme.TokensOf(c).Foreground)
+						e := SelectedRow(i == selected, func() {
+							Cell(r.invoice)
+							Cell(r.status)
+							CellElement(func() {
+								ui.Text(r.amount).Style(s.FontSize(14), s.TextAlign(s.End), s.Width(s.Fill), s.TextColor(theme.TokensOf().Foreground))
 							})
 						})
-						e.Cursor(ui.CursorPointer)
+						e.Style(s.Cursor(s.CursorPointer))
 					}
 				})
 			})
@@ -97,13 +97,13 @@ func TestRowsDivided(t *testing.T) {
 func TestSelectedRowFilled(t *testing.T) {
 	plain := ui.NewTester(table(-1), 640, 320)
 	sel := ui.NewTester(table(1), 640, 320)
-	at := func(tt *ui.Tester) ui.Color {
+	at := func(tt *ui.Tester) s.Color {
 		r, ok := tt.Find("Pending")
 		if !ok {
 			t.Fatal("the row is not drawn")
 		}
 		p := tt.Image().RGBAAt(int(r.X-4), int(r.Y+r.H/2))
-		return ui.RGB(p.R, p.G, p.B)
+		return s.RGB(p.R, p.G, p.B)
 	}
 	if a, b := at(plain), at(sel); b.R >= a.R {
 		t.Errorf("the selected row is not filled: %+v against %+v", b, a)

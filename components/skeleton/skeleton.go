@@ -6,6 +6,7 @@ package skeleton
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -21,9 +22,8 @@ var pulseFrames = []ui.Keyframe{
 var pulseOptions = ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true}
 
 // Skeleton draws a placeholder box whose opacity pulses in a loop.
-func Skeleton(c *ui.Context) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Radius(tk.Radius - 2).Background(tk.Muted).Shrink(0)
-	e.Opacity(e.Keyframes("pulse", pulseFrames, pulseOptions))
-	return e
+func Skeleton() ui.Element {
+	tk := theme.TokensOf()
+	pulse := ui.Keyframes(pulseFrames, pulseOptions)
+	return ui.Box().Style(s.Radius(tk.Radius-2), s.Background(tk.Muted), s.NoShrink(true), ui.LiveOpacity(pulse))
 }

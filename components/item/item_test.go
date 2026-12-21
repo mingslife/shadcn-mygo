@@ -3,6 +3,7 @@ package item
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -10,20 +11,19 @@ import (
 // A row item puts its title and description beside the media, with the actions
 // at the far end, and an outlined item draws its border.
 func TestRowItem(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Width(420).Padding(16).Children(func() {
-			Item(c, Props{Variant: Outline, Group: Row, Title: "Security"}, func() {
-				Media(c, func() {
-					ui.Box(c).Size(32, 32).Radius(6).
-						Background(theme.TokensOf(c).Muted)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
+			Item(Props{Variant: Outline, Group: Row, Title: "Security"}, func() {
+				Media(func() {
+					ui.Box().Style(s.Width(32), s.Height(32), s.Radius(6), s.Background(theme.TokensOf().Muted))
 				})
-				Content(c, func() {
-					Title(c, "Two-factor authentication")
-					Description(c, "Add a second step to your sign-in.")
+				Content(func() {
+					Title("Two-factor authentication")
+					Description("Add a second step to your sign-in.")
 				})
-				Actions(c, func() {
-					ui.Button(c, "Enable")
+				Actions(func() {
+					ui.Button("Enable")
 				})
 			})
 		})
@@ -64,23 +64,22 @@ func TestRowItem(t *testing.T) {
 // A column item stacks the header above its text, and the muted variant fills
 // the box.
 func TestColumnItem(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Width(320).Padding(16).Children(func() {
-			Item(c, Props{Variant: Muted, Group: Column}, func() {
-				Header(c, func() {
-					Media(c, func() {
-						ui.Box(c).Size(24, 24).Radius(99).
-							Background(theme.TokensOf(c).Border)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(320), s.Padding(16)).Children(func() {
+			Item(Props{Variant: Muted, Group: Column}, func() {
+				Header(func() {
+					Media(func() {
+						ui.Box().Style(s.Width(24), s.Height(24), s.Radius(99), s.Background(theme.TokensOf().Border))
 					})
-					Content(c, func() {
-						Title(c, "Pedro Duarte")
-						Description(c, "@peduarte")
+					Content(func() {
+						Title("Pedro Duarte")
+						Description("@peduarte")
 					})
 				})
-				Separator(c)
-				Footer(c, func() {
-					ui.Button(c, "Follow")
+				Separator()
+				Footer(func() {
+					ui.Button("Follow")
 				})
 			})
 		})

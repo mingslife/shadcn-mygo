@@ -3,6 +3,7 @@ package kbd
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -10,11 +11,11 @@ import (
 // A key cap is a 20 tall box in the muted color, and a group puts the caps of a
 // combination on a row with 4 between them.
 func TestCapsAndGroup(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			Kbd(c, "⌘")
-			Group(c, "⇧", "⌘", "P")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			Kbd("⌘")
+			Group("⇧", "⌘", "P")
 		})
 	}, 300, 120)
 	r, ok := tt.Find("⌘")
@@ -24,7 +25,7 @@ func TestCapsAndGroup(t *testing.T) {
 	// Find gives the label's box, so the cap's own 20 tall box shows as the
 	// muted fill above and below it.
 	img := tt.Image()
-	above := img.RGBAAt(int(r.X), int(r.Y-2))
+	above := img.RGBAAt(int(r.X), int(r.Y-1))
 	if above.R > 250 && above.G > 250 && above.B > 250 {
 		t.Errorf("the cap has no box around its label: %+v", above)
 	}

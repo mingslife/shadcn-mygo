@@ -4,50 +4,53 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// reflow is the sidebar's own width transition, which a test waits out.
 const reflow = 250 * time.Millisecond
 
 type harness struct {
 	tt        *ui.Tester
-	collapsed bool
-	page      string
+	collapsed *ui.Signal[bool]
+	page      *ui.Signal[string]
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{page: "Home"}
-	props := func() Props { return Props{Collapsed: &h.collapsed} }
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Row(c).Fill().Children(func() {
-			Sidebar(c, props(), func() {
-				Header(c, func() {
-					HeaderBar(c, props(), "Acme", nil)
+	h := &harness{
+		collapsed: ui.NewSignal(false),
+		page:      ui.NewSignal("Home"),
+	}
+	props := Props{Collapsed: h.collapsed}
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			Sidebar(props, func() {
+				Header(func() {
+					HeaderBar(props, "Acme", nil)
 				})
-				Content(c, func() {
-					Group(c, "Platform", func() {
+				Content(func() {
+					Group("Platform", func() {
 						for _, name := range []string{"Home", "Settings"} {
 							name := name
-							if _, chosen := Item(c, name, ItemProps{
-								Active: h.page == name, Collapsed: &h.collapsed,
-							}); chosen {
-								h.page = name
-							}
+							Item(name, ItemProps{
+								Active: h.page.Get() == name, Collapsed: h.collapsed,
+							}).OnClick(func() {
+								h.page.Set(name)
+							})
 						}
 					})
-					Separator(c)
-					Group(c, "", func() {
-						Sub(c, func() {
-							SubItem(c, "Nested", false)
+					Separator()
+					Group("", func() {
+						Sub(func() {
+							SubItem("Nested", false)
 						})
 					})
 				})
-				Footer(c, func() {
-					Item(c, "Account", ItemProps{Collapsed: &h.collapsed})
+				Footer(func() {
+					Item("Account", ItemProps{Collapsed: h.collapsed})
 				})
 			})
 		})
@@ -55,8 +58,6 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-// The sidebar draws its header, groups and footer, and a menu button reports
-// the click.
 func TestDrawsAndReports(t *testing.T) {
 	h := newHarness(t)
 	for _, want := range []string{"Acme", "Platform", "Home", "Settings", "Nested", "Account"} {
@@ -67,18 +68,14 @@ func TestDrawsAndReports(t *testing.T) {
 	if err := h.tt.Click("Settings"); err != nil {
 		t.Fatal(err)
 	}
-	if h.page != "Settings" {
-		t.Errorf("clicking Settings left the page at %q", h.page)
+	if h.page.Get() != "Settings" {
+		t.Errorf("clicking Settings left the page at %q", h.page.Get())
 	}
 }
 
-// The fold control folds the column to a rail of icons: the labels go, and the
-// column narrows from its 240 to the 48 of the rail.
 func TestFold(t *testing.T) {
 	h := newHarness(t)
 	edge := func() float32 {
-		// The column's right border is the only full-height rule near its
-		// edge: find its column in a row below the header.
 		img := h.tt.Image()
 		y := img.Bounds().Dy() - 20
 		at := float32(0)
@@ -93,7 +90,7 @@ func TestFold(t *testing.T) {
 	if err := h.tt.Click("Toggle sidebar"); err != nil {
 		t.Fatal(err)
 	}
-	if !h.collapsed {
+	if !h.collapsed.Get() {
 		t.Fatal("the fold control did not fold the sidebar")
 	}
 	h.tt.Advance(2 * reflow)
@@ -101,12 +98,11 @@ func TestFold(t *testing.T) {
 	if folded <= 0 || folded >= open {
 		t.Errorf("the folded rail ends at x=%v, not left of the open column's %v", folded, open)
 	}
-	// Unfolding brings the labels back.
 	if err := h.tt.Click("Toggle sidebar"); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Advance(2 * reflow)
-	if h.collapsed {
+	if h.collapsed.Get() {
 		t.Fatal("the fold control did not unfold the sidebar")
 	}
 	if !h.tt.HasText("Home") {
@@ -114,25 +110,22 @@ func TestFold(t *testing.T) {
 	}
 }
 
-// Folded, a menu button paints no label: its name stays only for assistive
-// technology, as shadcn's icon mode does.
 func TestFoldedItemPaintsNoLabel(t *testing.T) {
-	for _, collapsed := range []bool{false, true} {
-		collapsed := collapsed
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Row(c).Fill().Children(func() {
-				Sidebar(c, Props{Collapsed: &collapsed}, func() {
-					Content(c, func() {
-						Group(c, "", func() {
-							Item(c, "Home", ItemProps{Collapsed: &collapsed})
+	for _, c := range []bool{false, true} {
+		collapsed := ui.NewSignal(c)
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				Sidebar(Props{Collapsed: collapsed}, func() {
+					Content(func() {
+						Group("", func() {
+							Item("Home", ItemProps{Collapsed: collapsed})
 						})
 					})
 				})
 			})
 		}, 400, 200)
 		img := tt.Image()
-		// The item's row: 32 tall, 8 down from the group's top.
 		ink := 0
 		for y := 8; y < 40; y++ {
 			for x := 8; x < 40; x++ {
@@ -141,16 +134,15 @@ func TestFoldedItemPaintsNoLabel(t *testing.T) {
 				}
 			}
 		}
-		if collapsed && ink > 0 {
+		if c && ink > 0 {
 			t.Errorf("the folded button paints %d dark pixels, want none", ink)
 		}
-		if !collapsed && ink == 0 {
+		if !c && ink == 0 {
 			t.Error("the open button paints no label")
 		}
 	}
 }
 
-// A sub item is indented under its parent.
 func TestSubItemIndented(t *testing.T) {
 	h := newHarness(t)
 	parent, ok := h.tt.Find("Settings")
@@ -166,19 +158,17 @@ func TestSubItemIndented(t *testing.T) {
 	}
 }
 
-// A collapsible item toggles its flag on a click, and the Sub list built
-// while the flag is true comes and goes with it.
 func TestCollapsibleItem(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		Sidebar(c, Props{}, func() {
-			Content(c, func() {
-				Group(c, "Platform", func() {
-					Item(c, "Playground", ItemProps{Expanded: &open})
-					if open {
-						Sub(c, func() { SubItem(c, "History", false) })
-					}
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		Sidebar(Props{}, func() {
+			Content(func() {
+				Group("Platform", func() {
+					Item("Playground", ItemProps{Expanded: open})
+					ui.Show(open, func() {
+						Sub(func() { SubItem("History", false) })
+					})
 				})
 			})
 		})
@@ -189,29 +179,26 @@ func TestCollapsibleItem(t *testing.T) {
 	if err := tt.Click("Playground"); err != nil {
 		t.Fatal(err)
 	}
-	if open || tt.HasText("History") {
-		t.Fatalf("clicking the open parent: open=%v, History shown=%v", open, tt.HasText("History"))
+	if open.Get() || tt.HasText("History") {
+		t.Fatalf("clicking the open parent: open=%v, History shown=%v", open.Get(), tt.HasText("History"))
 	}
 	if err := tt.Click("Playground"); err != nil {
 		t.Fatal(err)
 	}
-	if !open || !tt.HasText("History") {
-		t.Fatalf("clicking the closed parent: open=%v, History shown=%v", open, tt.HasText("History"))
+	if !open.Get() || !tt.HasText("History") {
+		t.Fatalf("clicking the closed parent: open=%v, History shown=%v", open.Get(), tt.HasText("History"))
 	}
 }
 
-// While the column folds, the content beside it moves in step: the content's
-// left edge follows the animated width frame by frame, not a jump to the
-// rail while the column is still wide.
 func TestFoldMovesContentInStep(t *testing.T) {
-	collapsed := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Row(c).Fill().Children(func() {
-			Sidebar(c, Props{Collapsed: &collapsed}, func() {
-				Header(c, func() { HeaderBar(c, Props{Collapsed: &collapsed}, "Acme", nil) })
+	collapsed := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			Sidebar(Props{Collapsed: collapsed}, func() {
+				Header(func() { HeaderBar(Props{Collapsed: collapsed}, "Acme", nil) })
 			})
-			ui.Column(c).Grow(1).FillHeight().Background(ui.RGBA(255, 0, 0, 1))
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Background(s.RGBA(255, 0, 0, 1)))
 		})
 	}, 700, 400)
 	edge := func() int {

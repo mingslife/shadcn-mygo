@@ -3,6 +3,7 @@ package marker
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -13,12 +14,12 @@ var info = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width
 func TestVariants(t *testing.T) {
 	for _, v := range []Variant{Default, Separator, Border} {
 		v := v
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				Marker(c, v, func() {
-					Icon(c, info)
-					Content(c, "Verified")
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+				Marker(v, func() {
+					Icon(info)
+					Content("Verified")
 				})
 			})
 		}, 320, 120)

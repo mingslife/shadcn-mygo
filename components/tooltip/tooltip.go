@@ -5,69 +5,54 @@ package tooltip
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// entrance matches shadcn: fade + zoom-in-95 + slide-in-from-bottom-2 over
-// the tip's own side, mirrored by Flip when the layout puts it below.
-var entrance = ui.ElementTransition{
-	Duration: 150 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.16, 1, 0.3, 1),
-	Enter: &ui.Motion{
-		Y:       8,
-		Opacity: 0,
-		Scale:   0.95,
-		Flip:    true,
-	},
-	Exit: &ui.Motion{
-		Y:       8,
-		Opacity: 0,
-		Scale:   0.95,
-		Flip:    true,
-	},
+var entrance = &ui.Transition{
+	Animation:    ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(0.16, 1, 0.3, 1)},
 	ExitDuration: 100 * time.Millisecond,
+	Opacity:      true,
+	Pose:         true,
+	Flip:         true,
 }
 
 const arrow = 5 // half-width of the arrow triangle
 
 // Tooltip attaches a tip with text to anchor, showing on hover and keyboard
-// focus (the theme's TooltipDelay makes it show at once). It goes above the
-// anchor, or below where there is no room; the arrow follows the side the
-// layout chose. Give anchor a Title for assistive technology.
-func Tooltip(c *ui.Context, anchor ui.Element, text string) ui.Element {
-	tk := theme.TokensOf(c)
-	return ui.TooltipBase(c, anchor, func(tip ui.Element) {
-		tip.Padding(6, 12).Radius(tk.Radius-2).
-			Background(tk.Primary).TextColor(tk.PrimaryForeground).FontSize(12).
-			// Gap of arrow height + 4 between tip and anchor, on whichever
-			// side the layout chose (TooltipBase attaches top by default).
-			Margin(0, 0, arrow+4, 0).
-			Transition(entrance)
-		tip.Children(func() { ui.Text(c, text).SingleLine() })
-		// DrawOver runs after layout with this frame's anchors (Draw sees
-		// the last frame's, unset on the first). The Exit copy replays it
-		// in a later pass, so reach the tip through a Handle bound each
-		// build, never the captured element.
-		var ref ui.Handle
-		tip.Bind(&ref)
+// focus.
+func Tooltip(anchor ui.Element, text string) {
+	tk := theme.TokensOf()
+	ui.TooltipBase(anchor, text, func(tip ui.Element) {
+		tip.Style(
+			s.Padding(6, 12),
+			s.Radius(tk.Radius-2),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Primary })),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.PrimaryForeground })),
+			s.FontSize(12),
+			s.Margin(0, 0, arrow+4, 0),
+			s.Enter(s.Y(8), s.Opacity(0), s.Scale(0.95)),
+			s.Exit(s.Y(8), s.Opacity(0), s.Scale(0.95)),
+			ui.Animate(entrance),
+		)
+		tip.Children(func() { ui.Text(text).Style(s.SingleLine(true)) })
 		tip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			cur := c.Resolve(ref)
-			if !cur.Valid() {
+			if !tip.Valid() {
 				return
 			}
-			_, own := cur.AttachedAnchors()
+			side := tip.AttachedPlacement().Side
 			var path ui.Path
 			cx := r.X + r.W/2
-			switch own {
-			case ui.AnchorBottom: // tip above the anchor: arrow points down
+			switch side {
+			case ui.SideTop: // tip above the anchor: arrow points down
 				path.MoveTo(cx-arrow, r.Y+r.H-1).LineTo(cx+arrow, r.Y+r.H-1).LineTo(cx, r.Y+r.H+arrow)
-			case ui.AnchorTop: // tip below: arrow points up
+			case ui.SideBottom: // tip below: arrow points up
 				path.MoveTo(cx-arrow, r.Y+1).LineTo(cx+arrow, r.Y+1).LineTo(cx, r.Y-arrow)
 			default:
 				return
 			}
-			p.FillPath(path.Close(), tk.Primary)
+			p.FillPath(path.Close(), theme.TokensOf().Primary)
 		})
 	})
 }

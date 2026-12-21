@@ -3,23 +3,22 @@ package navigationmenu
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// An entry with a panel opens it below the bar, and a second entry closes the
-// first: a navigation menu shows one panel at a time.
 func TestOnePanelAtATime(t *testing.T) {
-	docs, api := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Menu(c, []Item{
-				{Label: "Docs", Open: &docs, Panel: func() {
-					Link(c, nil, "Getting Started", "Install and run it.")
+	docs, api := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Menu([]Item{
+				{Label: "Docs", Open: docs, Panel: func() {
+					Link(nil, "Getting Started", "Install and run it.")
 				}},
-				{Label: "API", Open: &api, Panel: func() {
-					Link(c, nil, "Reference", "Every type.")
+				{Label: "API", Open: api, Panel: func() {
+					Link(nil, "Reference", "Every type.")
 				}},
 				{Label: "Blog"},
 			})
@@ -28,42 +27,38 @@ func TestOnePanelAtATime(t *testing.T) {
 	if err := tt.Click("Docs"); err != nil {
 		t.Fatal(err)
 	}
-	if !docs || api {
-		t.Fatalf("Docs opened=%v, API opened=%v; want only Docs", docs, api)
+	if !docs.Get() || api.Get() {
+		t.Fatalf("Docs opened=%v, API opened=%v; want only Docs", docs.Get(), api.Get())
 	}
 	if !tt.HasText("Getting Started") {
 		t.Fatal("the Docs panel is not shown")
 	}
-	// The panel covers the bar's APIB entry, so close it first.
 	if err := tt.Click("Getting Started"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("API"); err != nil {
 		t.Fatal(err)
 	}
-	if docs || !api {
-		t.Fatalf("after choosing API: Docs opened=%v, API opened=%v", docs, api)
+	if docs.Get() || !api.Get() {
+		t.Fatalf("after choosing API: Docs opened=%v, API opened=%v", docs.Get(), api.Get())
 	}
 	if tt.HasText("Getting Started") {
 		t.Error("the Docs panel stayed after the API one opened")
 	}
 }
 
-// A plain entry reports its click instead of opening a panel.
 func TestLinkReportsClick(t *testing.T) {
-	docs := false
+	docs := ui.NewSignal(false)
 	got := -1
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			if _, chosen := Menu(c, []Item{
-				{Label: "Docs", Open: &docs, Panel: func() {
-					Link(c, nil, "Getting Started", "")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Menu([]Item{
+				{Label: "Docs", Open: docs, Panel: func() {
+					Link(nil, "Getting Started", "")
 				}},
-				{Label: "Blog"},
-			}); chosen >= 0 {
-				got = chosen
-			}
+				{Label: "Blog", OnClick: func() { got = 1 }},
+			})
 		})
 	}, 560, 300)
 	if err := tt.Click("Blog"); err != nil {
@@ -72,24 +67,22 @@ func TestLinkReportsClick(t *testing.T) {
 	if got != 1 {
 		t.Errorf("clicking Blog reported %d, want 1", got)
 	}
-	if docs {
+	if docs.Get() {
 		t.Error("a plain entry opened a panel")
 	}
 }
 
-// A panel's link is a row of an icon, a title and a muted line, and reports
-// which one was clicked.
 func TestPanelLink(t *testing.T) {
 	clicked := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Width(280).Children(func() {
-			if _, ok := Link(c, nil, "Getting Started", "Install and run it."); ok {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(280), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Link(nil, "Getting Started", "Install and run it.").OnClick(func() {
 				clicked = "start"
-			}
-			if _, ok := Link(c, nil, "Components", "Every piece."); ok {
+			})
+			Link(nil, "Components", "Every piece.").OnClick(func() {
 				clicked = "components"
-			}
+			})
 		})
 	}, 360, 240)
 	title, ok := tt.Find("Components")

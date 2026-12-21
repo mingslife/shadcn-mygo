@@ -3,6 +3,7 @@
 package marker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -20,35 +21,34 @@ const (
 )
 
 // Marker draws the annotation row; build Icon and Content inside content.
-func Marker(c *ui.Context, v Variant, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).AlignItems(ui.Center).Gap(8).MinHeight(16).FillWidth()
+func Marker(v Variant, content func()) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(16), s.Width(s.Fill))
 	switch v {
 	case Separator:
 		e.Children(func() {
-			rule(c)
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0).Children(content)
-			rule(c)
+			rule()
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(content)
+			rule()
 		})
 		return e
 	case Border:
-		e.PaddingBottom(8).BorderWidth(0, 0, 1, 0).BorderColor(tk.Border)
+		e.Style(s.Padding(0, 0, 8, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(tk.Border))
 	}
 	e.Children(content)
 	return e
 }
 
-func rule(c *ui.Context) {
-	ui.Box(c).Height(1).Grow(1).MinWidth(0).MarginX(4).
-		Background(theme.TokensOf(c).Border)
+func rule() {
+	ui.Box().Style(s.Height(1), s.Grow(1), s.MinWidth(0), s.Margin(0, 4, 0, 4), s.Background(theme.TokensOf().Border))
 }
 
 // Icon draws the leading glyph at 16, in the muted color.
-func Icon(c *ui.Context, svg *ui.SVG) ui.Element {
-	return ui.Icon(c, svg).FontSize(16).TextColor(theme.TokensOf(c).MutedForeground).Shrink(0)
+func Icon(svg *ui.SVG) ui.Element {
+	return ui.Icon(svg).Style(s.FontSize(16), s.TextColor(theme.TokensOf().MutedForeground), s.NoShrink(true))
 }
 
 // Content draws the note: muted, 14, wrapping as the row narrows.
-func Content(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(14).TextColor(theme.TokensOf(c).MutedForeground)
+func Content(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(14), s.TextColor(theme.TokensOf().MutedForeground))
 }

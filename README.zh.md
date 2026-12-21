@@ -20,7 +20,7 @@
 ## 环境要求
 
 - Go **1.27.3** 及以上
-- [MyGo](https://github.com/egoist/mygo) **v0.11.1**（作为依赖自动引入）
+- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.14**（作为依赖自动引入）
 
 ## 安装
 
@@ -179,7 +179,15 @@ ui.Column(c).Fill().Background(tk.Background).Children(func() {
 
 ### 导航与浮层
 
-`accordion` · `breadcrumb` · `button` · `buttongroup` · `carousel` · `collapsible` · `command` · `contextmenu` · `dialog` · `direction` · `dropdownmenu` · `hovercard` · `menubar` · `navigationmenu` · `pagination` · `popover` · `sheet` · `sidebar` · `tabs` · `tooltip`
+`accordion` · `breadcrumb` · `button` · `buttongroup` · `carousel` · `collapsible` · `command` · `contextmenu` · `dialog` · `direction` · `drawer` · `dropdownmenu` · `hovercard` · `menubar` · `navigationmenu` · `pagination` · `popover` · `sheet` · `sidebar` · `tabs` · `tooltip`
+
+### AI 组件
+
+`chainofthought` · `chat` · `checkpoint` · `confirmation` · `contextcard` · `filetree` · `inlinecitation` · `modelselector` · `plan` · `promptinput` · `queue` · `reasoning` · `sources` · `stacktrace` · `subagent` · `suggestion` · `task` · `terminal` · `testresults` · `tool`
+
+### 工具组件
+
+`scrollfade` · `shimmer`
 
 ### 布局与数据
 

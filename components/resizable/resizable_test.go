@@ -3,53 +3,49 @@ package resizable
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// drag presses the divider at (x, y), in the gutter the panes leave, and moves
-// it by moved in steps, so that every frame sees a part of the move.
 func drag(tt *ui.Tester, vertical bool, x, y, moved float32) {
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Frame()
 	for i := float32(1); i <= 5; i++ {
 		if vertical {
-			tt.Move(x, y+moved*i/5)
+			tt.MoveTo(ui.Point{X: x, Y: y + moved*i/5})
 		} else {
-			tt.Move(x+moved*i/5, y)
+			tt.MoveTo(ui.Point{X: x + moved*i/5, Y: y})
 		}
 		tt.Frame()
 	}
 	if vertical {
-		tt.Release(x, y+moved)
+		tt.Release(ui.Point{X: x, Y: y + moved})
 	} else {
-		tt.Release(x+moved, y)
+		tt.Release(ui.Point{X: x + moved, Y: y})
 	}
 	tt.Frame()
 }
 
-// show builds a group of 400 by 200 with a label in each pane.
-func show(c *ui.Context, percent *float32, o Orientation, first, second string) {
-	ui.Column(c).Width(400).Height(200).Children(func() {
-		Group(c, percent, o, func() {
-			Pane(c, func() { ui.Text(c, first) })
+func show(percent *ui.Signal[float32], o Orientation, first, second string) {
+	ui.Column().Style(s.Width(400), s.Height(200)).Children(func() {
+		Group(percent, o, func() {
+			Pane(func() { ui.Text(first) })
 		}, func() {
-			Pane(c, func() { ui.Text(c, second) })
+			Pane(func() { ui.Text(second) })
 		})
 	})
 }
 
-// Dragging the divider right widens the first pane, and the panes sit side by
-// side.
 func TestDragHorizontal(t *testing.T) {
-	share := float32(50)
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		show(c, &share, Horizontal, "One", "Two")
+	share := ui.NewSignal(float32(50))
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		show(share, Horizontal, "One", "Two")
 	}, 480, 260)
 	drag(tt, false, 200, 100, 60)
-	if share <= 50 {
-		t.Errorf("dragging right left the first pane at %v%%, want more than 50", share)
+	if share.Get() <= 50 {
+		t.Errorf("dragging right left the first pane at %v%%, want more than 50", share.Get())
 	}
 	one, ok := tt.Find("One")
 	if !ok {
@@ -64,26 +60,23 @@ func TestDragHorizontal(t *testing.T) {
 	}
 }
 
-// Dragging the divider left narrows the first pane.
 func TestDragLeft(t *testing.T) {
-	share := float32(50)
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		show(c, &share, Horizontal, "One", "Two")
+	share := ui.NewSignal(float32(50))
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		show(share, Horizontal, "One", "Two")
 	}, 480, 260)
 	drag(tt, false, 200, 100, -60)
-	if share >= 50 {
-		t.Errorf("dragging left left the first pane at %v%%, want less than 50", share)
+	if share.Get() >= 50 {
+		t.Errorf("dragging left left the first pane at %v%%, want less than 50", share.Get())
 	}
 }
 
-// A vertical group stacks the panes over the room it is given, and its divider
-// moves down: the split view's Grow(1) is what fills it.
 func TestDragVertical(t *testing.T) {
-	share := float32(50)
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		show(c, &share, Vertical, "Top", "Bottom")
+	share := ui.NewSignal(float32(50))
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		show(share, Vertical, "Top", "Bottom")
 	}, 480, 320)
 	top, ok := tt.Find("Top")
 	if !ok {
@@ -96,28 +89,24 @@ func TestDragVertical(t *testing.T) {
 	if bottom.Y <= top.Y {
 		t.Fatalf("the panes are not stacked: top at %v, bottom at %v", top.Y, bottom.Y)
 	}
-	// The divider is the 1 DIP line between the panes, just above the second
-	// one: press on it, as the split's own handle sits there.
 	drag(tt, true, 200, bottom.Y-1, 40)
-	if share <= 50 {
-		t.Errorf("dragging down left the first pane at %v%%, want more than 50", share)
+	if share.Get() <= 50 {
+		t.Errorf("dragging down left the first pane at %v%%, want more than 50", share.Get())
 	}
 }
 
-// A vertical group nested in the second pane of a horizontal one divides the
-// pane's room, without moving the outer divider.
 func TestNestedVerticalDrag(t *testing.T) {
-	h, v := float32(50), float32(50)
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Width(420).Height(200).Children(func() {
-			Group(c, &h, Horizontal, func() {
-				Pane(c, func() { ui.Text(c, "One") })
+	h, v := ui.NewSignal(float32(50)), ui.NewSignal(float32(50))
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(420), s.Height(200)).Children(func() {
+			Group(h, Horizontal, func() {
+				Pane(func() { ui.Text("One") })
 			}, func() {
-				Group(c, &v, Vertical, func() {
-					Pane(c, func() { ui.Text(c, "Two") })
+				Group(v, Vertical, func() {
+					Pane(func() { ui.Text("Two") })
 				}, func() {
-					Pane(c, func() { ui.Text(c, "Three") })
+					Pane(func() { ui.Text("Three") })
 				})
 			})
 		})
@@ -134,10 +123,10 @@ func TestNestedVerticalDrag(t *testing.T) {
 		t.Fatalf("the inner panes are not stacked: %v and %v", two.Y, three.Y)
 	}
 	drag(tt, true, 300, three.Y-1, 40)
-	if v <= 50 {
-		t.Errorf("dragging down left the inner pane at %v%%, want more than 50", v)
+	if v.Get() <= 50 {
+		t.Errorf("dragging down left the inner pane at %v%%, want more than 50", v.Get())
 	}
-	if h != 50 {
-		t.Errorf("dragging the inner divider moved the outer one to %v%%", h)
+	if h.Get() != 50 {
+		t.Errorf("dragging the inner divider moved the outer one to %v%%", h.Get())
 	}
 }

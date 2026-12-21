@@ -3,18 +3,19 @@ package dialog
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/modal"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 func TestOpenShowsPanelAndEscapeCloses(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Dialog(c, &open, Props{Title: "Edit profile"}, func() {
-				Header(c, "Edit profile", "Make changes to your profile here.")
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Dialog(open, Props{Title: "Edit profile"}, func() {
+				Header("Edit profile", "Make changes to your profile here.")
 			})
 		})
 	}, 480, 320)
@@ -22,44 +23,40 @@ func TestOpenShowsPanelAndEscapeCloses(t *testing.T) {
 		t.Fatal("dialog not exposed while open")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open {
+	if open.Get() {
 		t.Error("Escape did not close the dialog")
 	}
 }
 
-func newHarness(t *testing.T) (*ui.Tester, *bool) {
+func newHarness(t *testing.T) (*ui.Tester, *ui.Signal[bool]) {
 	t.Helper()
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			if ui.Button(c, "Open").Clicked() {
-				open = true
-			}
-			Dialog(c, &open, Props{Title: "Edit profile"}, func() {
-				Header(c, "Edit profile", "Make changes here.")
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Button("Open").OnClick(func() {
+				open.Set(true)
+			})
+			Dialog(open, Props{Title: "Edit profile"}, func() {
+				Header("Edit profile", "Make changes here.")
 			})
 		})
 	}, 600, 400)
-	return tt, &open
+	return tt, open
 }
 
-// The dialog fades in rather than appearing at once, and fades out again after
-// it closes: over a red page, the panel shows nothing of itself on its first
-// frame, and the page shows through it halfway out.
 func TestFades(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Box(c).Fill().Background(ui.RGB(255, 0, 0))
-		Dialog(c, &open, Props{Title: "Edit profile"}, func() {
-			Header(c, "Edit profile", "Make changes here.")
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(255, 0, 0)))
+		Dialog(open, Props{Title: "Edit profile"}, func() {
+			Header("Edit profile", "Make changes here.")
 		})
 	}, 600, 400)
-	// The panel covers the middle of the window.
-	px := func() ui.Color {
+	px := func() s.Color {
 		p := tt.Image().RGBAAt(300, 200)
-		return ui.RGB(p.R, p.G, p.B)
+		return s.RGB(p.R, p.G, p.B)
 	}
 	if start := px(); start.G > 60 {
 		t.Fatalf("the panel shows whole at once: %+v", start)
@@ -68,8 +65,7 @@ func TestFades(t *testing.T) {
 	if end := px(); end.G < 250 {
 		t.Fatalf("the panel did not come to rest: %+v", end)
 	}
-	open = false
-	tt.Frame()
+	open.Set(false)
 	tt.Advance(modal.Duration / 2)
 	if mid := px(); mid.G < 20 || mid.G > 250 {
 		t.Errorf("the panel vanished instead of fading out: %+v", mid)
@@ -80,23 +76,20 @@ func TestFades(t *testing.T) {
 	}
 }
 
-// The backdrop is frosted: stripes behind the dialog blur into grey, where an
-// unfrosted dim would leave them black and white.
 func TestBackdropFrosted(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Box(c).Fill().Children(func() {
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			for i := 0; i < 25; i++ {
-				col := ui.RGB(255, 255, 255)
+				col := s.RGB(255, 255, 255)
 				if i%2 == 0 {
-					col = ui.RGB(0, 0, 0)
+					col = s.RGB(0, 0, 0)
 				}
-				ui.Box(c).Absolute().Left(float32(i * 8)).Top(0).Width(8).
-					FillHeight().Background(col)
+				ui.Box().Style(s.Position(s.Absolute), s.Left(float32(i*8)), s.Top(0), s.Width(8), s.Height(s.Fill), s.Background(col))
 			}
 		})
-		Dialog(c, &open, Props{Width: 100, Title: "T"}, func() {})
+		Dialog(open, Props{Width: 100, Title: "T"}, func() {})
 	}, 200, 200)
 	tt.Advance(2 * modal.Duration)
 	for _, x := range []int{20, 24} {
@@ -106,14 +99,13 @@ func TestBackdropFrosted(t *testing.T) {
 	}
 }
 
-// A press on the backdrop closes the dialog.
 func TestBackdropCloses(t *testing.T) {
 	tt, open := newHarness(t)
 	if err := tt.Click("Open"); err != nil {
 		t.Fatal(err)
 	}
-	tt.ClickAt(20, 380)
-	if *open {
+	tt.ClickAt(ui.Point{X: 20, Y: 380})
+	if open.Get() {
 		t.Error("a press on the backdrop did not close the dialog")
 	}
 }

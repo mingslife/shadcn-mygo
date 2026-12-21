@@ -1,8 +1,9 @@
 // Package textarea is the shadcn/ui Textarea for MyGo: a multi-line text
-// field bound to the caller's string, at least 64 DIPs tall.
+// field bound to the caller's signal, at least 64 DIPs tall.
 package textarea
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -24,10 +25,10 @@ type Props struct {
 	Height float32
 }
 
-// Textarea draws a multi-line field editing *value. By default it grows
+// Textarea draws a multi-line field editing value. By default it grows
 // with its content (field-sizing-content); set Height to fix it.
-func Textarea(c *ui.Context, value *string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func Textarea(value *ui.Signal[string], p Props) ui.Element {
+	tk := theme.TokensOf()
 	minRows := p.MinRows
 	if minRows < 1 {
 		minRows = 3
@@ -39,45 +40,72 @@ func Textarea(c *ui.Context, value *string, p Props) ui.Element {
 	if p.MaxRows == 0 {
 		maxRows = 1 << 20 // no cap: grow with the content
 	}
-	e := ui.TextAreaBase(c, value).
-		Lines(minRows, maxRows).MinHeight(64).
-		Padding(8, 10).Radius(tk.Radius).
-		FontSize(14).TextColor(tk.Foreground).
-		FocusRing(false)
-	if p.Height > 0 {
-		e.Height(p.Height)
-	}
+	base := ui.TextAreaBase(value).Lines(minRows, maxRows)
 	if p.Placeholder != "" {
-		e.Placeholder(p.Placeholder)
+		base.Placeholder(p.Placeholder)
 	}
 
-	border, bg := tk.Input, ui.Transparent
-	if tk.Dark {
-		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
+	border := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Invalid {
+			return t.Destructive
+		}
+		return t.Input
+	})
+	bg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Disabled {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.8))
+			}
+			return theme.Over(t.Background, t.Input.Alpha(0.5))
+		}
+		if t.Dark {
+			return theme.Over(t.Background, t.Input.Alpha(0.3))
+		}
+		return s.Transparent
+	})
+	fg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
+
+	attrs := []s.Attr{
+		s.MinHeight(64),
+		s.Padding(8, 10),
+		s.Radius(tk.Radius),
+		s.FontSize(14),
+		s.TextColor(fg),
+		s.Background(bg),
+		s.BorderWidth(1),
+		s.BorderColor(border),
+	}
+	if p.Height > 0 {
+		attrs = append(attrs, s.Height(p.Height))
 	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
-		bg = theme.Over(tk.Background, tk.Input.Alpha(0.5))
-		if tk.Dark {
-			bg = theme.Over(tk.Background, tk.Input.Alpha(0.8))
-		}
-	}
-	e.Background(bg).Border(1, border)
-
-	if !p.Disabled && e.Focused() {
-		ring := tk.Ring.Alpha(0.5)
-		border = tk.Ring
-		if p.Invalid {
-			ring = tk.Destructive.Alpha(0.2)
-			border = tk.Destructive
-			if tk.Dark {
-				ring = tk.Destructive.Alpha(0.4)
+		attrs = append(attrs, s.Opacity(0.5))
+	} else {
+		focusBorder := theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if p.Invalid {
+				return t.Destructive
 			}
-		}
-		e.Border(1, border).Shadow(0, 0, 0, 3, ring)
-	} else if p.Invalid {
-		border = tk.Destructive
-		e.Border(1, border)
+			return t.Ring
+		})
+		focusRing := theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if p.Invalid {
+				if t.Dark {
+					return t.Destructive.Alpha(0.4)
+				}
+				return t.Destructive.Alpha(0.2)
+			}
+			return t.Ring.Alpha(0.5)
+		})
+		attrs = append(attrs, s.Focused(
+			s.BorderWidth(1),
+			s.BorderColor(focusBorder),
+			s.Shadow(s.BoxShadow{Spread: 3, Color: focusRing}),
+		))
+	}
+
+	e := base.Style(attrs...).FocusRing(false)
+	if p.Disabled {
+		e.Disabled(true)
 	}
 	return e
 }

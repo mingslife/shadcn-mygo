@@ -3,18 +3,19 @@ package radiogroup
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 func TestLabelClickSelects(t *testing.T) {
-	selected := "default"
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Group(c, func() {
-				Item(c, &selected, "default", "Default", Props{})
-				Item(c, &selected, "comfortable", "Comfortable", Props{})
+	selected := ui.NewSignal("default")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Group(func() {
+				Item(selected, "default", "Default", Props{})
+				Item(selected, "comfortable", "Comfortable", Props{})
 			})
 		})
 	}, 320, 200)
@@ -23,10 +24,9 @@ func TestLabelClickSelects(t *testing.T) {
 		t.Fatal("no radio named Comfortable")
 	}
 	b := info.Bounds
-	// Click the label text right of the circle.
-	tt.Press(b.X+b.W+40, b.Y+b.H/2)
-	tt.Release(b.X+b.W+40, b.Y+b.H/2)
-	if selected != "comfortable" {
-		t.Errorf("selected = %q, want comfortable", selected)
+	tt.Press(ui.Point{X: b.X + b.W + 40, Y: b.Y + b.H/2}, 0)
+	tt.Release(ui.Point{X: b.X + b.W + 40, Y: b.Y + b.H/2})
+	if selected.Get() != "comfortable" {
+		t.Errorf("selected = %q, want comfortable", selected.Get())
 	}
 }

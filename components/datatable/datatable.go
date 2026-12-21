@@ -5,6 +5,7 @@
 package datatable
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -17,41 +18,48 @@ type Sort struct {
 }
 
 // SortHeader draws a header cell button cycling its column through
-// ascending, descending and unsorted, writing *s. The cell grows as the
+// ascending, descending and unsorted, writing sort. The cell grows as the
 // Table's HeaderCell does.
-func SortHeader(c *ui.Context, label, key string, s *Sort) ui.Element {
-	tk := theme.TokensOf(c)
-	cell := ui.Row(c).AlignItems(ui.Center).Height(40).PaddingX(8).Shrink(0).Grow(1)
+func SortHeader(label, key string, sort *ui.Signal[Sort]) ui.Element {
+	tk := theme.TokensOf()
+	cell := ui.Row().Style(style.Align(style.Center), style.Height(40), style.Padding(0, 8, 0, 8), style.NoShrink(true), style.Grow(1))
 	cell.Children(func() {
-		e := ui.Row(c).AlignItems(ui.Center).Gap(4).Height(32).PaddingX(8).
-			Radius(tk.Radius - 4).Cursor(ui.CursorPointer).FocusRing(false).Shrink(0)
-		if e.Hovered() {
-			e.Background(tk.Muted)
-		}
-		icon := upDown
-		if s.Key == key {
-			icon = arrowUp
-			if s.Desc {
-				icon = arrowDown
-			}
-		}
+		e := ui.Row().Style(
+			style.Align(style.Center), style.Gap(4), style.Height(32),
+			style.Padding(0, 8, 0, 8), style.Radius(tk.Radius-4),
+			style.Cursor(style.CursorPointer), style.NoShrink(true),
+			style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted }))),
+		).FocusRing(false)
 		e.Children(func() {
-			ui.Text(c, label).SingleLine().FontSize(14).FontWeight(500).
-				TextColor(tk.Foreground)
-			ui.Icon(c, icon).FontSize(14).TextColor(tk.MutedForeground)
+			ui.Text(label).Style(
+				style.SingleLine(true), style.FontSize(14), style.FontWeight(500),
+				style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+			)
+			ui.Icon(func() *ui.SVG {
+				cur := sort.Get()
+				if cur.Key != key {
+					return upDown
+				}
+				if cur.Desc {
+					return arrowDown
+				}
+				return arrowUp
+			}).Style(
+				style.FontSize(14),
+				style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+			)
 		})
-		if e.Clicked() {
+		e.OnClick(func() {
+			cur := sort.Peek()
 			switch {
-			case s.Key != key:
-				*s = Sort{Key: key}
-			case !s.Desc:
-				s.Desc = true
+			case cur.Key != key:
+				sort.Set(Sort{Key: key})
+			case !cur.Desc:
+				sort.Set(Sort{Key: key, Desc: true})
 			default:
-				*s = Sort{}
+				sort.Set(Sort{})
 			}
-			// The icon above drew with the old sort; ask for the turn.
-			c.Invalidate()
-		}
+		})
 	})
 	return cell
 }

@@ -3,28 +3,34 @@
 package kbd
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 // Kbd draws the key cap.
-func Kbd(c *ui.Context, label string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).Center().Height(20).MinWidth(20).PaddingX(4).Radius(2).
-		Background(tk.Muted).Shrink(0)
+func Kbd(label string) ui.Element {
+	e := ui.Row().Style(
+		s.Align(s.Center), s.Justify(s.Center), s.Height(20), s.MinWidth(20),
+		s.Padding(0, 4, 0, 4), s.Radius(2),
+		s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })),
+		s.NoShrink(true),
+	)
 	e.Children(func() {
-		ui.Text(c, label).SingleLine().FontSize(12).FontWeight(500).
-			TextColor(tk.MutedForeground)
+		ui.Text(label).Style(
+			s.SingleLine(true), s.FontSize(12), s.FontWeight(500),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+		)
 	})
 	return e
 }
 
 // Group draws the caps of a combination side by side, gap 4.
-func Group(c *ui.Context, keys ...string) ui.Element {
-	e := ui.Row(c).Center().Gap(4)
+func Group(keys ...string) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(4))
 	e.Children(func() {
 		for _, k := range keys {
-			Kbd(c, k)
+			Kbd(k)
 		}
 	})
 	return e

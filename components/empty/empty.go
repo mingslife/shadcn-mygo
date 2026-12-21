@@ -3,6 +3,7 @@
 package empty
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -17,25 +18,23 @@ type Props struct {
 }
 
 // Empty draws the empty state, with an optional action row in content.
-func Empty(c *ui.Context, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).Center().Gap(16).Padding(24).Radius(tk.Radius + 2).
-		BorderWidth(1).BorderStyle(ui.BorderDashed).BorderColor(tk.Border).
-		Shrink(0)
+func Empty(p Props, content func()) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Column().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(24), s.Radius(tk.Radius+2), s.BorderWidth(1), s.BorderStyle(s.Dashed), s.BorderColor(tk.Border), s.NoShrink(true))
 	e.Children(func() {
-		ui.Column(c).Center().Gap(8).Children(func() {
+		ui.Column().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 			if p.Icon != nil {
-				ui.Icon(c, p.Icon).FontSize(32).TextColor(tk.MutedForeground)
+				ui.Icon(p.Icon).Style(s.FontSize(32), s.TextColor(tk.MutedForeground))
 			}
 			if p.Title != "" {
-				ui.Text(c, p.Title).FontSize(18).FontWeight(500).TextColor(tk.Foreground)
+				ui.Text(p.Title).Style(s.FontSize(18), s.FontWeight(500), s.TextColor(tk.Foreground))
 			}
 			if p.Description != "" {
-				ui.Text(c, p.Description).FontSize(14).TextColor(tk.MutedForeground)
+				ui.Text(p.Description).Style(s.FontSize(14), s.TextColor(tk.MutedForeground))
 			}
 		})
 		if content != nil {
-			ui.Row(c).Gap(8).Center().Children(content)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(content)
 		}
 	})
 	return e

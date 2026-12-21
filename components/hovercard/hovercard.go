@@ -6,6 +6,7 @@ package hovercard
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -20,93 +21,84 @@ type Props struct {
 	CloseDelay time.Duration
 }
 
-// shadcn's hover card fades in and out over 100 ms, a step small and clear.
-var fade = ui.ElementTransition{
-	Duration:     100 * time.Millisecond,
-	Ease:         ui.CubicBezier(0.4, 0, 0.2, 1),
-	Enter:        &ui.Motion{Y: -8, Opacity: 0, Scale: 0.95, Flip: true},
-	Exit:         &ui.Motion{Y: -8, Opacity: 0, Scale: 0.95, Flip: true},
+var fade = &ui.Transition{
+	Animation:    ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)},
 	ExitDuration: 100 * time.Millisecond,
+	Opacity:      true,
+	Pose:         true,
+	Flip:         true,
 }
 
 const defaultCloseDelay = 300 * time.Millisecond
 
-// life is when the pointer left a card, which its close delay counts from,
-// and when the card closed, while its fade-out still plays.
-type life struct {
-	left time.Time
-	gone time.Time
-}
-
-var lives = map[*bool]*life{}
-
-// Card shows a panel over trigger while *open. It opens the card as the
+// Card shows a panel over trigger while open is true. It opens the card as the
 // pointer comes over the trigger, and closes it once the pointer has left both
-// the trigger and the panel for Props.CloseDelay: a card that goes on hover
-// alone, with no press needed.
-func Card(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
+// the trigger and the panel for Props.CloseDelay.
+func Card(trigger ui.Element, open *ui.Signal[bool], p Props, content func()) {
+	c := ui.Current()
+	tk := theme.TokensOf()
 	w := p.Width
 	if w == 0 {
 		w = 256
 	}
-	l := lives[open]
-	if l == nil {
-		l = &life{}
-		lives[open] = l
+	wait := p.CloseDelay
+	if wait == 0 {
+		wait = defaultCloseDelay
 	}
 
-	var panel ui.Element
-	el := ui.PopoverBase(c, trigger, open, func(pan ui.Element) {
-		pan.Width(w).Gap(10).Padding(10).Radius(tk.Radius).
-			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
-			Border(1, tk.Foreground.Alpha(0.1)).
-			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
-			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1)).
-			Transition(fade)
-		pan.Children(content)
-		panel = pan
+	var overTrigger, overPanel bool
+	var cancel func()
+	stopTimer := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	}
+	sync := func() {
+		if overTrigger || overPanel {
+			stopTimer()
+			open.Set(true)
+			return
+		}
+		if open.Peek() && cancel == nil {
+			cancel = c.After(wait, func() {
+				cancel = nil
+				if !overTrigger && !overPanel {
+					open.Set(false)
+				}
+			})
+		}
+	}
+	ui.OnCleanup(stopTimer)
+
+	trigger.OnHover(func(in bool) {
+		overTrigger = in
+		sync()
 	})
 
-	// The pointer on the trigger or the panel keeps the card; off both, the
-	// close delay counts, so that crossing the gap between them does not close
-	// it. Hovered reports the pointer over the element or what it holds.
-	now := c.Now()
-	switch {
-	case trigger.Hovered() || panel.Hovered():
-		l.left, l.gone = time.Time{}, time.Time{}
-		if !*open {
-			*open = true
-			// The panel builds on the next frame: ask for it, as this one
-			// finished with the card still shut.
-			c.Invalidate()
-		}
-	case *open:
-		if l.left.IsZero() {
-			l.left = now
-		}
-		wait := p.CloseDelay
-		if wait == 0 {
-			wait = defaultCloseDelay
-		}
-		if left := wait - now.Sub(l.left); left > 0 {
-			// The card stays for the rest of the delay: ask for the frame that
-			// closes it when the delay is up.
-			c.After(left)
-		} else {
-			*open, l.left, l.gone = false, time.Time{}, now
-			// The copy that fades out paints while frames come, and this is the
-			// frame it appears in: ask for the next.
-			c.AnimationFrame()
-		}
-	case !l.gone.IsZero():
-		// The card is a copy on its way out, which paints while frames come.
-		if now.Before(l.gone.Add(fade.ExitDuration)) {
-			c.AnimationFrame()
-		} else {
-			l.gone = time.Time{}
-			delete(lives, open)
-		}
-	}
-	return el
+	ui.PopoverBase(trigger, open, func(pan ui.Element) {
+		pan.Style(
+			s.Width(w),
+			s.Gap(10),
+			s.Padding(10),
+			s.Radius(tk.Radius),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			s.FontSize(14),
+			s.BorderWidth(1),
+			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
+			s.Shadow(
+				s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: s.RGBA(0, 0, 0, 0.1)},
+			),
+			s.Enter(s.Y(-8), s.Opacity(0), s.Scale(0.95)),
+			s.Exit(s.Y(-8), s.Opacity(0), s.Scale(0.95)),
+			ui.Animate(fade),
+		)
+		pan.OnHover(func(in bool) {
+			overPanel = in
+			sync()
+		})
+		pan.Children(content)
+	})
 }

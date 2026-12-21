@@ -4,30 +4,35 @@
 // TokensOf.
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// Tokens are the shadcn semantic colors (neutral base color, new-york-v4),
+	// converted from the theme's oklch CSS variables. Radius is --radius in px;
+	// components use rounded-md = Radius-2.
+)
 
-// Tokens are the shadcn semantic colors (neutral base color, new-york-v4),
-// converted from the theme's oklch CSS variables. Radius is --radius in px;
-// components use rounded-md = Radius-2.
 type Tokens struct {
 	Dark                           bool
-	Background, Foreground         ui.Color
-	Primary, PrimaryForeground     ui.Color
-	Secondary, SecondaryForeground ui.Color
-	Muted, MutedForeground         ui.Color
-	Accent, AccentForeground       ui.Color
-	Destructive                    ui.Color
-	Border, Input, Ring            ui.Color
+	Background, Foreground         s.Color
+	Card                           s.Color
+	Primary, PrimaryForeground     s.Color
+	Secondary, SecondaryForeground s.Color
+	Muted, MutedForeground         s.Color
+	Accent, AccentForeground       s.Color
+	Destructive                    s.Color
+	Border, Input, Ring            s.Color
 	// Sidebar is --sidebar: the column's own surface, off the content's.
-	Sidebar ui.Color
+	Sidebar s.Color
 	// Chart holds --chart-1..5: the default series colors.
-	Chart  [5]ui.Color
+	Chart  [5]s.Color
 	Radius float32
 }
 
 var lightTokens = Tokens{
 	Background:          OKLCH(1, 0, 0),
 	Foreground:          OKLCH(0.145, 0, 0),
+	Card:                OKLCH(1, 0, 0),
 	Primary:             OKLCH(0.205, 0, 0),
 	PrimaryForeground:   OKLCH(0.985, 0, 0),
 	Secondary:           OKLCH(0.97, 0, 0),
@@ -41,7 +46,7 @@ var lightTokens = Tokens{
 	Input:               OKLCH(0.922, 0, 0),
 	Ring:                OKLCH(0.708, 0, 0),
 	Sidebar:             OKLCH(0.985, 0, 0),
-	Chart: [5]ui.Color{
+	Chart: [5]s.Color{
 		OKLCH(0.646, 0.222, 41.116),
 		OKLCH(0.6, 0.118, 184.704),
 		OKLCH(0.398, 0.07, 227.392),
@@ -55,6 +60,7 @@ var darkTokens = Tokens{
 	Dark:                true,
 	Background:          OKLCH(0.145, 0, 0),
 	Foreground:          OKLCH(0.985, 0, 0),
+	Card:                OKLCH(0.205, 0, 0),
 	Primary:             OKLCH(0.922, 0, 0),
 	PrimaryForeground:   OKLCH(0.205, 0, 0),
 	Secondary:           OKLCH(0.269, 0, 0),
@@ -68,7 +74,7 @@ var darkTokens = Tokens{
 	Input:               OKLCH(1, 0, 0).Alpha(0.15),
 	Ring:                OKLCH(0.556, 0, 0),
 	Sidebar:             OKLCH(0.205, 0, 0),
-	Chart: [5]ui.Color{
+	Chart: [5]s.Color{
 		OKLCH(0.488, 0.243, 264.376),
 		OKLCH(0.696, 0.17, 162.48),
 		OKLCH(0.769, 0.188, 70.08),
@@ -115,17 +121,46 @@ func themeOf(t *Tokens) *ui.Theme {
 
 // Apply makes the frame use the shadcn light or dark theme, following the
 // system appearance. Call it at the top of each view.
-func Apply(c *ui.Context) {
-	if c.Theme().Dark {
-		c.SetTheme(darkTheme)
-	} else {
-		c.SetTheme(lightTheme)
-	}
+func Apply() {
+	ui.Current().SetThemes(lightTheme, darkTheme)
 }
 
-// TokensOf returns a copy of the tokens matching the frame's appearance.
-func TokensOf(c *ui.Context) *Tokens {
-	if c.Theme().Dark {
+// Adaptive returns a color that follows light/dark appearance unless inside
+// a WithTokens override, in which case it returns the override's color.
+func Adaptive(pick func(*Tokens) s.Color) s.Color {
+	if t, ok := tokenOverrides[ui.Untrack(func() *ui.Theme { return ui.Current().Theme() })]; ok {
+		cp := *t
+		return pick(&cp)
+	}
+	l, d := lightTokens, darkTokens
+	return s.LightDark(pick(&l), pick(&d))
+}
+
+// tokenOverrides holds the scoped token sets of the WithTokens builds in
+// flight, keyed by the ui.Theme their children build under.
+var tokenOverrides = map[*ui.Theme]*Tokens{}
+
+// WithTokens builds content under a recolored token set, as the docs' themed
+// previews: components built inside read the override through TokensOf.
+func WithTokens(t Tokens, content func()) ui.Element {
+	th := themeOf(&t)
+	tokenOverrides[th] = &t
+	e := ui.Themed(th)
+	e.Children(content)
+	delete(tokenOverrides, th)
+	return e
+}
+
+// TokensOf returns a copy of the tokens matching the frame's appearance, or
+// the WithTokens override the caller builds under.
+func TokensOf() *Tokens {
+	c := ui.Current()
+	th := ui.Untrack(func() *ui.Theme { return c.Theme() })
+	if t, ok := tokenOverrides[th]; ok {
+		cp := *t
+		return &cp
+	}
+	if th.Dark {
 		t := darkTokens
 		return &t
 	}
@@ -134,6 +169,6 @@ func TokensOf(c *ui.Context) *Tokens {
 }
 
 // Over composites top onto opaque base, as CSS bg-color/alpha over the page.
-func Over(base, top ui.Color) ui.Color {
-	return base.Mix(ui.RGB(top.R, top.G, top.B), float32(top.A)/255)
+func Over(base, top s.Color) s.Color {
+	return base.Mix(s.RGB(top.R, top.G, top.B), float32(top.A)/255)
 }

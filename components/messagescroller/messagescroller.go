@@ -7,62 +7,75 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// Scroller draws the feed in the room its parent leaves, tracking *s.
-// Count is the number of messages (or any version of the content): as it
+// Scroller draws the feed in the room its parent leaves, tracking s.
+// count is the number of messages (or any version of the content): as it
 // changes while the foot shows, the view glides down to keep it in view;
 // above it, the jump button appears instead.
-func Scroller(c *ui.Context, s *ui.ScrollState, count int, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Fill().Clip()
-	// The stickiness follows the reader: at the foot when the last frame
-	// ended there, and only then does growth pull the view down.
-	atFoot := ui.Local(e, "atFoot", func() bool { return true })
-	lastN := ui.Local(e, "lastN", func() int { return -1 })
-	wantStick := ui.Local(e, "wantStick", func() bool { return false })
-	maxSeen := ui.Local(e, "maxSeen", func() float32 { return -1 })
-	if count != *lastN {
-		if *lastN < 0 || *atFoot {
-			*wantStick = true
-		}
-		*lastN = count
+func Scroller(s *ui.ScrollState, count *ui.Signal[int], content func()) ui.Element {
+	e := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
+
+	atFoot := true
+	wantStick := false
+	maxSeen := float32(-1)
+	lastN := -1
+
+	if count != nil {
+		ui.Effect(func() {
+			n := count.Get()
+			if n != lastN {
+				if lastN < 0 || atFoot {
+					wantStick = true
+				}
+				lastN = n
+			}
+		})
 	}
-	*atFoot = s.Y >= s.MaxY-1
+	ui.Effect(func() {
+		atFoot = s.Y() >= s.MaxY()-1
+	})
+
 	// The glide starts in DrawOver, after the layout that measures the new
-	// content: asked during the build, the extent is still the old one and
-	// the glide would head for the old foot.
+	// content.
 	e.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-		if *wantStick && s.MaxY != *maxSeen {
-			*wantStick = false
+		curMax := s.MaxY()
+		if wantStick && curMax != maxSeen {
+			wantStick = false
 			s.ScrollTo(0, math.MaxFloat32, ui.Animation{Duration: 200 * time.Millisecond})
 			pt.AnimationFrame()
 		}
-		*maxSeen = s.MaxY
+		maxSeen = curMax
 	})
+
 	e.Children(func() {
-		ui.Scroll(c).TrackScroll(s).FillWidth().FillHeight().Children(content)
-		if s.MaxY-s.Y > 24 {
-			bar := ui.Row(c).Absolute().Left(0).Right(0).Bottom(16).
-				Justify(ui.Center)
+		ui.ScrollView().TrackScroll(s).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(content)
+		ui.Show(func() bool { return s.MaxY()-s.Y() > 24 }, func() {
+			bar := ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(16), style.Justify(style.Center))
 			bar.Children(func() {
-				btn := ui.ButtonBase(c).Size(32, 32).Center().Radius(999).
-					Border(1, tk.Border).Background(tk.Background).
-					Shadow(0, 4, 6, -1, ui.RGBA(0, 0, 0, 0.1)).
-					Cursor(ui.CursorPointer).FocusRing(false).Label("Scroll to end")
-				if btn.Hovered() {
-					btn.Background(tk.Muted)
-				}
+				btn := ui.ButtonBase().Style(
+					style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center),
+					style.Radius(999), style.BorderWidth(1),
+					style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
+					style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+					style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 6, Spread: -1, Color: style.RGBA(0, 0, 0, 0.1)}),
+					style.Cursor(style.CursorPointer),
+					style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted }))),
+				).FocusRing(false).Label("Scroll to end")
 				btn.Children(func() {
-					ui.Icon(c, arrowDown).FontSize(16).TextColor(tk.Foreground)
+					ui.Icon(arrowDown).Style(
+						style.FontSize(16),
+						style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+					)
 				})
-				if btn.Clicked() {
+				btn.OnClick(func() {
 					s.ScrollTo(0, math.MaxFloat32, ui.Smooth)
-				}
+				})
 			})
-		}
+		})
 	})
 	return e
 }

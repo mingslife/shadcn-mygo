@@ -5,8 +5,8 @@ package datepicker
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/components/calendar"
 	"github.com/mingslife/shadcn-mygo/components/popover"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -21,36 +21,65 @@ type Props struct {
 
 var glyph = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>`))
 
-// Picker shows *date (or placeholder) on an outline button, opening a
-// calendar below while *open; choosing a day sets *date and closes it.
-func Picker(c *ui.Context, date *time.Time, open *bool, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	label := p.Placeholder
-	if label == "" {
-		label = "Pick a date"
+// Picker shows date (or placeholder) on an outline button, opening a calendar
+// below while open is true; choosing a day sets date and closes it.
+func Picker(date *ui.Signal[time.Time], open *ui.Signal[bool], p Props) ui.Element {
+	tk := theme.TokensOf()
+	placeholder := p.Placeholder
+	if placeholder == "" {
+		placeholder = "Pick a date"
 	}
-	if !date.IsZero() {
-		label = date.Format("January 2, 2006")
-	}
-	trigger := button.Button(c, label, button.ButtonProps{
-		Variant: button.Outline,
-		Icon:    glyph,
-		Title:   p.Title,
-	})
-	trigger.Justify(ui.Start).MinWidth(224)
-	if p.Title == "" {
-		trigger.Label(label)
+	labelFn := func() string {
+		if d := date.Get(); !d.IsZero() {
+			return d.Format("January 2, 2006")
+		}
+		return placeholder
 	}
 
-	// The calendar panel; a change closes the popover. Popover toggles *open*
-	// on the trigger's click, so the picker must not toggle it as well.
-	before := *date
-	popover.Popover(c, trigger, open, popover.Props{}, func() {
-		calendar.Calendar(c, date, calendar.Props{})
-	})
-	if !before.Equal(*date) {
-		*open = false
+	trigger := ui.ButtonBase().Style(
+		s.Height(32), s.MinWidth(224), s.Padding(0, 10, 0, 10), s.Gap(6),
+		s.Radius(tk.Radius), s.Align(s.Center), s.Justify(s.Start),
+		s.Cursor(s.CursorPointer), s.NoShrink(true),
+		s.FontSize(14), s.FontWeight(500),
+		s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.3))
+			}
+			return t.Background
+		})),
+		s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+		s.BorderWidth(1),
+		s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Input })),
+		s.Hover(
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
+				if t.Dark {
+					return theme.Over(t.Background, t.Input.Alpha(0.5))
+				}
+				return t.Muted
+			})),
+		),
+		s.FocusVisible(
+			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring })),
+			s.Shadow(s.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })}),
+		),
+	).FocusRing(false)
+
+	if p.Title != "" {
+		trigger.Label(p.Title)
+	} else {
+		trigger.Label(labelFn)
 	}
-	_ = tk
+	trigger.Children(func() {
+		ui.Icon(glyph).Style(s.FontSize(16))
+		ui.Text(labelFn).Style(s.SingleLine(true))
+	})
+
+	popover.Popover(trigger, open, popover.Props{}, func() {
+		calendar.Calendar(date, calendar.Props{
+			OnSelect: func(time.Time) {
+				open.Set(false)
+			},
+		})
+	})
 	return trigger
 }

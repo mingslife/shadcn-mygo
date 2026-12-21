@@ -4,20 +4,21 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 func TestGroupHoldsInput(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(30).Children(func() {
-			InputGroup(c, &value, Props{
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(30)).Children(func() {
+			InputGroup(value, Props{
 				Width:       280,
 				Placeholder: "Search...",
-				Start:       func() { Text(c, "$") },
-				End:         func() { Text(c, "USD") },
+				Start:       func() { Text("$") },
+				End:         func() { Text("USD") },
 			})
 		})
 	}, 360, 200)
@@ -27,7 +28,7 @@ func TestGroupHoldsInput(t *testing.T) {
 	}
 	tt.Type("42")
 	tt.Advance(100 * time.Millisecond)
-	if value != "42" {
-		t.Errorf("value = %q, want 42 (input inside the group must take typing)", value)
+	if value.Get() != "42" {
+		t.Errorf("value = %q, want 42 (input inside the group must take typing)", value.Get())
 	}
 }

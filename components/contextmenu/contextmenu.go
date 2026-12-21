@@ -3,6 +3,7 @@
 package contextmenu
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/dropdownmenu"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -14,57 +15,57 @@ type Props struct {
 	Width float32
 }
 
-// spots are where each menu opens: the window point of the last press, which
-// its panel hangs from. A context menu opens at the pointer rather than at a
-// corner of its target, so the target cannot anchor it.
-var spots = map[*bool]ui.Point{}
-
-// spotAt draws the invisible point the panel attaches to.
-func spotAt(c *ui.Context, spot ui.Point) ui.Element {
-	return ui.Box(c).Absolute().Left(spot.X).Top(spot.Y).Size(1, 1)
-}
-
 // Area opens a menu at the pointer on a right-click over target, moving it
 // there while it is already open. Build the items with Item, CheckItem, Label
 // and Separator inside content.
-func Area(c *ui.Context, target ui.Element, open *bool, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	// A right press opens the menu where it landed, as the web's contextmenu
-	// event. That press is no dismissal: PopoverBase asks to close as the
-	// panel appears, since the press fell outside it, so opening puts the flag
-	// back for the next frame.
-	opened := false
-	if target.RightClicked() {
-		x, y, _ := target.PointerPosition()
-		b := target.Bounds()
-		spots[open], *open, opened = ui.Point{X: b.X + x, Y: b.Y + y}, true, true
-	}
-	spot, ok := spots[open]
-	if !ok {
-		spot = ui.Point{}
-	}
-	el := ui.PopoverBase(c, spotAt(c, spot), open, func(panel ui.Element) {
-		if p.Width > 0 {
-			panel.Width(p.Width)
-		} else {
-			panel.MinWidth(128)
+func CheckItem[V ui.BoolValue](label string, checked V) ui.Element {
+	return dropdownmenu.CheckItem(label, checked)
+}
+
+func Area(target ui.Element, open *ui.Signal[bool], p Props, content func()) {
+	tk := theme.TokensOf()
+	spot := ui.NewSignal(ui.Point{})
+
+	target.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 1 {
+			spot.Set(ev.Window)
+			open.Set(true)
 		}
-		panel.Gap(2).Padding(4).Radius(tk.Radius).
-			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
-			Border(1, tk.Foreground.Alpha(0.1)).
-			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1))
-		panel.Children(content)
 	})
-	if opened {
-		*open = true
-	}
-	return el
+
+	var anchor ui.Element
+	ui.Overlay(func() {
+		anchor = ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Left(func() s.Length { return s.Px(spot.Get().X) }),
+			s.Top(func() s.Length { return s.Px(spot.Get().Y) }),
+			s.Width(1), s.Height(1),
+		)
+	})
+
+	ui.PopoverBase(anchor, open, func(panel ui.Element) {
+		attrs := []s.Attr{
+			s.Gap(2), s.Padding(4), s.Radius(tk.Radius),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			s.FontSize(14),
+			s.BorderWidth(1),
+			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
+			s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
+		}
+		if p.Width > 0 {
+			attrs = append(attrs, s.Width(p.Width))
+		} else {
+			attrs = append(attrs, s.MinWidth(128))
+		}
+		panel.Style(attrs...).Children(content)
+	})
 }
 
 // Re-export the item builders so a page imports one package.
 var (
-	Item      = dropdownmenu.Item
-	CheckItem = dropdownmenu.CheckItem
+	Item = dropdownmenu.Item
+
 	SubMenu   = dropdownmenu.SubMenu
 	Separator = dropdownmenu.Separator
 	Label     = dropdownmenu.Label

@@ -1,16 +1,17 @@
 // Package radiogroup is the shadcn/ui RadioGroup for MyGo: circles choosing
-// one value into the caller's string, each with a clickable label.
+// one value into the caller's string signal, each with a clickable label.
 package radiogroup
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 // Group opens the group's column with gap 8, items aligned at the start;
 // build Items inside content.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(8).AlignItems(ui.Start).Role(ui.RoleRadioGroup).Shrink(0)
+func Group(content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(8), s.Align(s.Start), s.NoShrink(true)).Role(ui.RoleRadioGroup)
 	e.Children(content)
 	return e
 }
@@ -20,37 +21,61 @@ type Props struct {
 	Disabled bool
 }
 
-// Item draws one radio circle with label, selecting value into *selected.
-func Item(c *ui.Context, selected *string, value, label string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	on := *selected == value
-	row := ui.Row(c).Gap(8).Center().Shrink(0)
+// Item draws one radio circle with label, selecting value into selected.
+func Item(selected *ui.Signal[string], value, label string, p Props) ui.Element {
+	row := ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 	row.Children(func() {
-		circle := ui.RadioBase(c, selected, value).Size(16, 16).Center().
-			Radius(999).Cursor(ui.CursorPointer).FocusRing(false)
-		border, bg := tk.Input, ui.Transparent
-		if tk.Dark {
-			bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
-		}
-		if on {
-			border = tk.Primary
+		bg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.3))
+			}
+			return s.Transparent
+		})
+		attrs := []s.Attr{
+			s.Width(16),
+			s.Height(16),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Radius(999),
+			s.Cursor(s.CursorPointer),
+			s.Background(bg),
+			s.BorderWidth(1),
+			s.BorderColor(func() s.Color {
+				t := theme.TokensOf()
+				if selected.Get() == value {
+					return t.Primary
+				}
+				return t.Input
+			}),
 		}
 		if p.Disabled {
-			circle.Disabled(true).Opacity(0.5)
-		}
-		circle.Background(bg).Border(1, border)
-		if !p.Disabled && circle.FocusVisible() {
-			circle.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
-		}
-		if on {
-			circle.Children(func() {
-				ui.Box(c).Size(8, 8).Radius(999).Background(tk.Primary)
-			})
-		}
-		text := ui.Text(c, label).FontSize(14).FontWeight(500).TextColor(tk.Foreground)
-		if p.Disabled {
-			text.Opacity(0.5)
+			attrs = append(attrs, s.Opacity(0.5))
 		} else {
+			attrs = append(attrs, s.FocusVisible(
+				s.BorderWidth(1),
+				s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring })),
+				s.Shadow(s.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })}),
+			))
+		}
+		circle := ui.RadioBase(selected, value).Style(attrs...).FocusRing(false)
+		if p.Disabled {
+			circle.Disabled(true)
+		}
+		circle.Children(func() {
+			ui.Show(func() bool { return selected.Get() == value }, func() {
+				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(999), s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Primary })))
+			})
+		})
+		textAttrs := []s.Attr{
+			s.FontSize(14),
+			s.FontWeight(500),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+		}
+		if p.Disabled {
+			textAttrs = append(textAttrs, s.Opacity(0.5))
+		}
+		text := ui.Text(label).Style(textAttrs...)
+		if !p.Disabled {
 			// Clicking the label chooses the item, as label[for].
 			circle.LabelledBy(text)
 		}

@@ -1,10 +1,11 @@
 // Package toggle is the shadcn/ui Toggle for MyGo: a pressable button that
-// stays pressed, bound to the caller's bool.
+// stays pressed, bound to the caller's bool signal.
 package toggle
 
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -37,15 +38,14 @@ type Props struct {
 	Title string
 }
 
-var transition = ui.ElementTransition{
-	Duration: 150 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.4, 0, 0.2, 1),
-	Colors:   true,
+var transition = &ui.Transition{
+	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)},
+	Colors:    true,
 }
 
-// Toggle draws the button toggling *on. Changed reports the flip.
-func Toggle(c *ui.Context, on *bool, label string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+// Toggle draws the button toggling on.
+func Toggle(on *ui.Signal[bool], label string, p Props) ui.Element {
+	tk := theme.TokensOf()
 	h, px := float32(36), float32(8)
 	switch p.Size {
 	case SizeSM:
@@ -53,35 +53,60 @@ func Toggle(c *ui.Context, on *bool, label string, p Props) ui.Element {
 	case SizeLG:
 		h, px = 40, 10
 	}
-	e := ui.ToggleBase(c, on).Height(h).MinWidth(h).PaddingX(px).Gap(4).
-		Radius(tk.Radius - 2).Cursor(ui.CursorPointer).
-		FocusRing(false).Transition(transition)
+	attrs := []s.Attr{
+		s.Height(h),
+		s.MinWidth(h),
+		s.Padding(0, px, 0, px),
+		s.Gap(4),
+		s.Radius(tk.Radius - 2),
+		s.Cursor(s.CursorPointer),
+		s.Background(func() s.Color {
+			if on.Get() {
+				return theme.TokensOf().Accent
+			}
+			return s.Transparent
+		}),
+		s.TextColor(func() s.Color {
+			t := theme.TokensOf()
+			if on.Get() {
+				return t.AccentForeground
+			}
+			return t.MutedForeground
+		}),
+		ui.Animate(transition),
+	}
+	if p.Variant == Outline {
+		attrs = append(attrs, s.BorderWidth(1), s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })))
+	}
+	if p.Disabled {
+		attrs = append(attrs, s.Opacity(0.5))
+	} else {
+		attrs = append(attrs,
+			s.Hover(
+				s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Accent })),
+				s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.AccentForeground })),
+			),
+			s.FocusVisible(
+				s.BorderWidth(1),
+				s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring })),
+				s.Shadow(s.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })}),
+			),
+		)
+	}
+
+	e := ui.ToggleBase(on).Style(attrs...).FocusRing(false)
 	if p.Title != "" {
 		e.Label(p.Title)
 	}
-
-	fg := tk.MutedForeground
-	bg := ui.Transparent
-	if e.Hovered() || *on {
-		bg, fg = tk.Accent, tk.AccentForeground
-	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
+		e.Disabled(true)
 	}
-	e.Background(bg).TextColor(fg)
-	if p.Variant == Outline {
-		e.Border(1, tk.Border)
-	}
-	if !p.Disabled && e.FocusVisible() {
-		e.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
-	}
-
 	e.Children(func() {
 		if p.Icon != nil {
-			ui.Icon(c, p.Icon).FontSize(16)
+			ui.Icon(p.Icon).Style(s.FontSize(16))
 		}
 		if label != "" {
-			ui.Text(c, label).SingleLine().FontSize(14).FontWeight(500)
+			ui.Text(label).Style(s.SingleLine(true), s.FontSize(14), s.FontWeight(500))
 		}
 	})
 	return e
