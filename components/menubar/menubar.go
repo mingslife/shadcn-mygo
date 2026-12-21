@@ -21,9 +21,18 @@ type Menu struct {
 // Bar draws the menus on a row; opening one closes the others, as a menu bar
 // shows one at a time. Items are the Dropdown Menu's.
 func Bar(c *ui.Context, menus []Menu) ui.Element {
+	return BarWidth(c, 0, menus)
+}
+
+// BarWidth is Bar with a fixed width, as the docs' w-72 bar; 0 fits the
+// titles.
+func BarWidth(c *ui.Context, width float32, menus []Menu) ui.Element {
 	tk := theme.TokensOf(c)
-	bar := ui.Row(c).Center().Gap(0).Height(32).Padding(3).Radius(tk.Radius).
+	bar := ui.Row(c).AlignItems(ui.Center).Gap(2).Height(32).Padding(3).Radius(tk.Radius).
 		Border(1, tk.Border).Shrink(0)
+	if width > 0 {
+		bar.Width(width)
+	}
 	bar.Children(func() {
 		// Whether the bar shows a menu now: while it does, the pointer over
 		// another title opens that one, as a menu bar follows the pointer
@@ -78,13 +87,14 @@ func Bar(c *ui.Context, menus []Menu) ui.Element {
 				if m.Width > 0 {
 					panel.Width(m.Width)
 				} else {
-					panel.MinWidth(128)
+					panel.MinWidth(144)
 				}
 				panel.Gap(2).Padding(4).Radius(tk.Radius).
-					Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
+					Background(tk.Popover).TextColor(tk.Foreground).FontSize(14).
 					Border(1, tk.Foreground.Alpha(0.1)).
 					Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1))
-				panel.Children(m.Content)
+				// The menubar's checks and dots sit before their labels.
+				panel.Children(func() { dropdownmenu.LeadingChoice(m.Content) })
 			})
 		}
 	})
@@ -95,6 +105,7 @@ func Bar(c *ui.Context, menus []Menu) ui.Element {
 var (
 	Item      = dropdownmenu.Item
 	CheckItem = dropdownmenu.CheckItem
+	RadioItem = dropdownmenu.RadioItem
 	SubMenu   = dropdownmenu.SubMenu
 	Separator = dropdownmenu.Separator
 	Label     = dropdownmenu.Label

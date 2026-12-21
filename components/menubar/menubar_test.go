@@ -2,6 +2,7 @@ package menubar
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -77,5 +78,60 @@ func TestToggles(t *testing.T) {
 	}
 	if file {
 		t.Error("a second click on the title did not close the menu")
+	}
+}
+
+// The menubar's check sits before its label, in the indent, as
+// MenubarCheckboxItem; a plain item's label starts at the row's padding.
+func TestLeadingCheck(t *testing.T) {
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			Bar(c, []Menu{{Title: "View", Open: &open, Content: func() {
+				CheckItem(c, "Full URLs", true)
+				Item(c, "Reload", ItemProps{Inset: true})
+			}}})
+		})
+	}, 400, 300)
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	check, ok := tt.Find("Full URLs")
+	if !ok {
+		t.Fatal("the check item is not shown")
+	}
+	reload, ok := tt.Find("Reload")
+	if !ok {
+		t.Fatal("the inset item is not shown")
+	}
+	// The inset item lines up under the checkable label.
+	if d := check.X - reload.X; d > 1 || d < -1 {
+		t.Errorf("check label x=%v, inset label x=%v: want them aligned", check.X, reload.X)
+	}
+}
+
+// RadioItem picks exclusively and reports the click.
+func TestRadioPick(t *testing.T) {
+	open := true
+	picked := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			Bar(c, []Menu{{Title: "Profiles", Open: &open, Content: func() {
+				for _, p := range []string{"Andy", "Benoit"} {
+					if _, ok := RadioItem(c, p, picked == p, ItemProps{}); ok {
+						picked = p
+					}
+				}
+			}}})
+		})
+	}, 400, 300)
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if err := tt.Click("Andy"); err != nil {
+		t.Fatal(err)
+	}
+	if picked != "Andy" {
+		t.Fatalf("picked=%q", picked)
 	}
 }

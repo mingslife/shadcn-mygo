@@ -80,6 +80,9 @@ type ItemProps struct {
 	Destructive bool
 	// Disabled fades the row to half and stops it responding.
 	Disabled bool
+	// Inset indents the label to line up under checkable rows, as the inset
+	// prop (pl-7).
+	Inset bool
 }
 
 // Item draws one action row; chosen reports the click.
@@ -87,13 +90,34 @@ func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
 	return item(c, label, p, ui.RoleMenuItem, false)
 }
 
+// leadingChoice puts the check or dot before the label, as the Menubar's
+// items do; the Dropdown and Context menus keep theirs trailing. Set around
+// the content closure of a menu whose items want it.
+var leadingChoice bool
+
+// LeadingChoice builds content with the choice indicator before the label,
+// as MenubarCheckboxItem / MenubarRadioItem.
+func LeadingChoice(content func()) {
+	prev := leadingChoice
+	leadingChoice = true
+	content()
+	leadingChoice = prev
+}
+
 func item(c *ui.Context, label string, p ItemProps, role ui.Role, checked bool) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
-	row := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6).Radius(tk.Radius - 4).
+	pl := float32(6)
+	if p.Inset {
+		pl = 28
+	}
+	row := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6, 4, pl).Radius(tk.Radius - 4).
 		Cursor(ui.CursorPointer).Shrink(0).FillWidth().Role(role).Disabled(p.Disabled)
 	choice := role == ui.RoleMenuItemCheckBox || role == ui.RoleMenuItemRadio
 	if choice {
-		row.Checked(checked).PaddingStart(6).PaddingEnd(8)
+		row.Checked(checked)
+		if !leadingChoice {
+			row.PaddingStart(6).PaddingEnd(8)
+		}
 	}
 	fg := tk.Foreground
 	shortcutFG := tk.MutedForeground
@@ -116,6 +140,14 @@ func item(c *ui.Context, label string, p ItemProps, role ui.Role, checked bool) 
 		shortcutFG = tk.Destructive
 	}
 	row.Children(func() {
+		if choice && leadingChoice {
+			// The indicator sits in the indent, before the label; radio
+			// items carry the same check as toggles.
+			box := ui.Box(c).Size(16, 16).Shrink(0).Center()
+			if checked {
+				box.Children(func() { ui.Icon(c, check).FontSize(16).TextColor(fg) })
+			}
+		}
 		if p.Icon != nil {
 			ui.Icon(c, p.Icon).FontSize(16).TextColor(fg)
 		}
@@ -123,7 +155,7 @@ func item(c *ui.Context, label string, p ItemProps, role ui.Role, checked bool) 
 		if p.Shortcut != "" {
 			ui.Text(c, p.Shortcut).SingleLine().FontSize(12).TextColor(shortcutFG)
 		}
-		if choice {
+		if choice && !leadingChoice {
 			// Reserve the same trailing space when the check is hidden.
 			box := ui.Box(c).Size(18, 16).Shrink(0).Center()
 			if checked {

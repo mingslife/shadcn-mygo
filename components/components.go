@@ -638,8 +638,10 @@ const (
 // Menubar
 var (
 	Menubar          = menubar.Bar
+	MenubarWidth     = menubar.BarWidth
 	MenubarItem      = menubar.Item
 	MenubarCheckItem = menubar.CheckItem
+	MenubarRadioItem = menubar.RadioItem
 	MenubarSubMenu   = menubar.SubMenu
 	MenubarSeparator = menubar.Separator
 	MenubarLabel     = menubar.Label
