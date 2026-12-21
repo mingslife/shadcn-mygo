@@ -515,7 +515,23 @@ const (
 // Hover Card
 var HoverCard = hovercard.Card
 
-type HoverCardProps = hovercard.Props
+type (
+	HoverCardProps = hovercard.Props
+	HoverCardSide  = hovercard.Side
+	HoverCardAlign = hovercard.Align
+)
+
+const (
+	HoverCardSideBottom      = hovercard.SideBottom
+	HoverCardSideTop         = hovercard.SideTop
+	HoverCardSideLeft        = hovercard.SideLeft
+	HoverCardSideRight       = hovercard.SideRight
+	HoverCardSideInlineStart = hovercard.SideInlineStart
+	HoverCardSideInlineEnd   = hovercard.SideInlineEnd
+	HoverCardAlignCenter     = hovercard.AlignCenter
+	HoverCardAlignStart      = hovercard.AlignStart
+	HoverCardAlignEnd        = hovercard.AlignEnd
+)
 
 // Input
 var Input = input.Input

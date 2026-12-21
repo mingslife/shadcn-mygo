@@ -1,7 +1,9 @@
 package hovercard
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -21,6 +23,136 @@ func newHarness(t *testing.T) (*ui.Tester, *bool) {
 		})
 	}, 400, 300)
 	return tt, &open
+}
+
+func TestTriggerDelayAndCancellation(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(40).Children(func() {
+			trigger := ui.Box(c).Size(80, 24)
+			Card(c, trigger, &open, Props{Delay: 100 * time.Millisecond}, func() { ui.Text(c, "Content") })
+		})
+	}, 400, 300)
+	tt.Move(60, 50)
+	tt.Advance(50 * time.Millisecond)
+	if open {
+		t.Fatal("opened before the trigger delay")
+	}
+	tt.Move(300, 260)
+	tt.Advance(100 * time.Millisecond)
+	if open {
+		t.Fatal("opened after leaving the trigger")
+	}
+	tt.Move(60, 50)
+	tt.Advance(50 * time.Millisecond)
+	if open {
+		t.Fatal("re-entry reused the previous delay")
+	}
+	tt.Advance(60 * time.Millisecond)
+	if !open {
+		t.Fatal("did not open after the trigger delay")
+	}
+}
+
+func TestPlacement(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, side := range []Side{SideBottom, SideTop, SideLeft, SideRight, SideInlineStart, SideInlineEnd} {
+			t.Run(fmt.Sprintf("direction=%d/side=%d", direction, side), func(t *testing.T) {
+				open := true
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Apply(c)
+					ui.Column(c).Direction(direction).Fill().Center().Children(func() {
+						trigger := ui.ButtonBase(c).Size(80, 32).Label("trigger")
+						Card(c, trigger, &open, Props{Side: side, Width: 160}, func() {
+							ui.Text(c, "Card")
+						})
+					})
+				}, 800, 600)
+				trigger, ok := tt.AccessByRole(ui.RoleButton, "trigger")
+				if !ok {
+					t.Fatal("trigger not found")
+				}
+				panel, ok := tt.AccessByRole(ui.RolePopup, "")
+				if !ok {
+					t.Fatal("panel not found")
+				}
+				a, b := trigger.Bounds, panel.Bounds
+				want := side
+				if side == SideInlineStart {
+					want = SideLeft
+					if direction == ui.RightToLeft {
+						want = SideRight
+					}
+				}
+				if side == SideInlineEnd {
+					want = SideRight
+					if direction == ui.RightToLeft {
+						want = SideLeft
+					}
+				}
+				valid := want == SideTop && b.Y+b.H <= a.Y ||
+					want == SideBottom && b.Y >= a.Y+a.H ||
+					want == SideLeft && b.X+b.W <= a.X ||
+					want == SideRight && b.X >= a.X+a.W
+				if !valid {
+					t.Fatalf("wrong placement: trigger=%+v panel=%+v", a, b)
+				}
+			})
+		}
+	}
+}
+
+func TestAlignmentAndCollision(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, align := range []Align{AlignStart, AlignCenter, AlignEnd} {
+			t.Run(fmt.Sprintf("direction=%d/align=%d", direction, align), func(t *testing.T) {
+				open := true
+				tt := ui.NewTester(func(c *ui.Context) {
+					theme.Apply(c)
+					ui.Column(c).Direction(direction).Fill().Center().Children(func() {
+						trigger := ui.ButtonBase(c).Size(80, 32).Label("trigger")
+						Card(c, trigger, &open, Props{Width: 160, Align: align}, func() { ui.Text(c, "Card") })
+					})
+				}, 800, 600)
+				a, _ := tt.AccessByRole(ui.RoleButton, "trigger")
+				b, _ := tt.AccessByRole(ui.RolePopup, "")
+				delta := float32(0)
+				switch align {
+				case AlignCenter:
+					delta = (b.Bounds.X + b.Bounds.W/2) - (a.Bounds.X + a.Bounds.W/2)
+				case AlignStart:
+					delta = b.Bounds.X - a.Bounds.X
+					if direction == ui.RightToLeft {
+						delta = (b.Bounds.X + b.Bounds.W) - (a.Bounds.X + a.Bounds.W)
+					}
+				case AlignEnd:
+					delta = (b.Bounds.X + b.Bounds.W) - (a.Bounds.X + a.Bounds.W)
+					if direction == ui.RightToLeft {
+						delta = b.Bounds.X - a.Bounds.X
+					}
+				}
+				if delta < -0.5 || delta > 0.5 {
+					t.Fatalf("misaligned by %v: trigger=%+v panel=%+v", delta, a.Bounds, b.Bounds)
+				}
+			})
+		}
+	}
+	t.Run("flips at window edge", func(t *testing.T) {
+		open := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Apply(c)
+			ui.Column(c).Fill().Padding(10).Children(func() {
+				trigger := ui.ButtonBase(c).Size(80, 32).Label("trigger")
+				Card(c, trigger, &open, Props{Side: SideTop, Width: 160}, func() { ui.Text(c, "Card") })
+			})
+		}, 400, 300)
+		a, _ := tt.AccessByRole(ui.RoleButton, "trigger")
+		b, _ := tt.AccessByRole(ui.RolePopup, "")
+		if b.Bounds.Y < a.Bounds.Y+a.Bounds.H {
+			t.Fatalf("panel did not flip below: trigger=%+v panel=%+v", a.Bounds, b.Bounds)
+		}
+	})
 }
 
 // The card shows while the pointer rests on the trigger, with no press.
