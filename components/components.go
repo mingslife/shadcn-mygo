@@ -559,7 +559,9 @@ type InputOTPProps = inputotp.Props
 // Item
 var (
 	Item            = item.Item
+	ItemGroup       = item.Group
 	ItemMedia       = item.Media
+	ItemMediaWith   = item.MediaWith
 	ItemContent     = item.Content
 	ItemTitle       = item.Title
 	ItemDescription = item.Description
@@ -570,10 +572,12 @@ var (
 )
 
 type (
-	ItemProps   = item.Props
-	ItemVariant = item.Variant
-	ItemGroup   = item.Group
-	ItemSize    = item.Size
+	ItemProps        = item.Props
+	ItemVariant      = item.Variant
+	ItemLayout       = item.Layout
+	ItemSize         = item.Size
+	ItemMediaProps   = item.MediaProps
+	ItemMediaVariant = item.MediaVariant
 )
 
 const (
@@ -587,6 +591,10 @@ const (
 	ItemSizeDefault = item.SizeDefault
 	ItemSizeSM      = item.SizeSM
 	ItemSizeXS      = item.SizeXS
+
+	ItemMediaDefault = item.MediaDefault
+	ItemMediaIcon    = item.MediaIcon
+	ItemMediaImage   = item.MediaImage
 )
 
 // Kbd
