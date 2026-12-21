@@ -4,9 +4,8 @@
 package attachment
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/internal/shimmer"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -168,7 +167,7 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 		m.Children(func() {
 			switch p.State {
 			case Uploading, Processing:
-				spinner.Spinner(c)
+				spinner.Spinner(c).TextColor(iconColor)
 			default:
 				if p.Image != nil {
 					ui.Image(c, p.Image).Fill().Fit(ui.Cover)
@@ -194,7 +193,7 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 				return ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(titleSize).FontWeight(500)
 			}
 			if p.State == Uploading || p.State == Processing {
-				shimmerTitle(c, tk, title)
+				shimmer.Text(c, tk, title)
 			} else {
 				title().TextColor(tk.Foreground)
 			}
@@ -231,60 +230,6 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 		}
 	})
 	return e, removed
-}
-
-var shimmerFrames = []ui.Keyframe{
-	{At: 0, Value: 0},
-	{At: 2 * time.Second, Value: 1, Ease: ui.Linear},
-}
-
-var shimmerOptions = ui.KeyframeOptions{Repeat: ui.RepeatForever}
-
-// shimmerTitle sweeps a highlight band across the title, as shadcn's
-// shimmer. Light: the highlight is currentColor at alpha×0.2 — the text
-// FADES where the band passes — so the base is the faded copy and the full
-// color rides an inverted mask (a layer can only add ink, not take it away).
-// Dark: the highlight brightens, so the base is muted and the bright copy
-// rides the band itself.
-func shimmerTitle(c *ui.Context, tk *theme.Tokens, title func() ui.Element) {
-	wrap := ui.Box(c).Shrink(0)
-	wrap.Children(func() {
-		var hi ui.Element
-		if tk.Dark {
-			title().TextColor(tk.MutedForeground)
-			hi = title().TextColor(tk.Foreground).Absolute().Left(0).Top(0)
-		} else {
-			title().TextColor(tk.Foreground.Alpha(0.2))
-			hi = title().TextColor(tk.Foreground).Absolute().Left(0).Top(0)
-		}
-		t := hi.Keyframes("shimmer", shimmerFrames, shimmerOptions)
-		// The band is ~90 DIP wide (3ch + 40px), crossing in 2 s. It leans
-		// 20° like shadcn's shimmer: calc(90deg + var(--shimmer-angle)),
-		// whose --shimmer-angle defaults to 20deg.
-		center := -0.3 + 1.6*t
-		clamp := func(v float32) float32 { return max(0, min(1, v)) }
-		black := ui.RGB(0, 0, 0)
-		half := ui.RGBA(0, 0, 0, 0.5)
-		if tk.Dark {
-			hi.MaskLinearGradient(ui.LinearGradient{Angle: 110, Stops: []ui.GradientStop{
-				{Color: ui.Transparent, At: clamp(center - 0.3)},
-				{Color: half, At: clamp(center - 0.15)},
-				{Color: black, At: clamp(center)},
-				{Color: half, At: clamp(center + 0.15)},
-				{Color: ui.Transparent, At: clamp(center + 0.3)},
-			}})
-		} else {
-			hi.MaskLinearGradient(ui.LinearGradient{Angle: 110, Stops: []ui.GradientStop{
-				{Color: black, At: 0},
-				{Color: black, At: clamp(center - 0.3)},
-				{Color: half, At: clamp(center - 0.15)},
-				{Color: ui.Transparent, At: clamp(center)},
-				{Color: half, At: clamp(center + 0.15)},
-				{Color: black, At: clamp(center + 0.3)},
-				{Color: black, At: 1},
-			}})
-		}
-	})
 }
 
 var (
