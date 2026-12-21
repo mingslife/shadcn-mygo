@@ -486,12 +486,31 @@ const (
 
 // Field
 var (
-	Field      = field.Field
-	FieldGroup = field.Group
-	FieldSet   = field.Set
+	Field            = field.Field
+	FieldRoot        = field.Root
+	FieldContent     = field.Content
+	FieldLabel       = field.Label
+	FieldTitle       = field.Title
+	FieldDescription = field.Description
+	FieldError       = field.Error
+	FieldLegend      = field.Legend
+	FieldSeparator   = field.Separator
+	FieldGroup       = field.Group
+	FieldSet         = field.Set
+	FieldSetWith     = field.SetWith
+	FieldResponsive  = field.Responsive
 )
 
-type FieldProps = field.Props
+type (
+	FieldProps       = field.Props
+	FieldSetProps    = field.SetProps
+	FieldOrientation = field.Orientation
+)
+
+const (
+	FieldVertical   = field.Vertical
+	FieldHorizontal = field.Horizontal
+)
 
 // Hover Card
 var HoverCard = hovercard.Card
@@ -655,8 +674,10 @@ type (
 
 // Radio Group
 var (
-	RadioGroup     = radiogroup.Group
-	RadioGroupItem = radiogroup.Item
+	RadioGroup                    = radiogroup.Group
+	RadioGroupItem                = radiogroup.Item
+	RadioGroupItemWithLabelWeight = radiogroup.ItemWithLabelWeight
+	RadioGroupControl             = radiogroup.Control
 )
 
 type RadioGroupProps = radiogroup.Props

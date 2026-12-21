@@ -77,7 +77,11 @@ func Switch(c *ui.Context, on *bool, p Props) ui.Element {
 	}
 	targetX := float32(0)
 	if *on {
-		targetX = w - thumb - 2.4
+		// The border also takes up space alongside the track's padding.
+		targetX = w - thumb - 2.4 - 2
+		if c.Direction() == ui.RightToLeft {
+			targetX = -targetX
+		}
 	}
 	track.Children(func() {
 		t := ui.Box(c).Size(thumb, thumb).Radius(thumb / 2).Background(thumbBg)
