@@ -13,6 +13,7 @@ type Tokens struct {
 	Dark                           bool
 	Background, Foreground         ui.Color
 	Card                           ui.Color
+	Popover                        ui.Color
 	Primary, PrimaryForeground     ui.Color
 	Secondary, SecondaryForeground ui.Color
 	Muted, MutedForeground         ui.Color
@@ -30,6 +31,7 @@ var lightTokens = Tokens{
 	Background:          OKLCH(1, 0, 0),
 	Foreground:          OKLCH(0.145, 0, 0),
 	Card:                OKLCH(1, 0, 0),
+	Popover:             OKLCH(1, 0, 0),
 	Primary:             OKLCH(0.205, 0, 0),
 	PrimaryForeground:   OKLCH(0.985, 0, 0),
 	Secondary:           OKLCH(0.97, 0, 0),
@@ -58,6 +60,7 @@ var darkTokens = Tokens{
 	Background:          OKLCH(0.145, 0, 0),
 	Foreground:          OKLCH(0.985, 0, 0),
 	Card:                OKLCH(0.205, 0, 0),
+	Popover:             OKLCH(0.205, 0, 0),
 	Primary:             OKLCH(0.922, 0, 0),
 	PrimaryForeground:   OKLCH(0.205, 0, 0),
 	Secondary:           OKLCH(0.269, 0, 0),
