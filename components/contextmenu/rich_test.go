@@ -2,6 +2,7 @@ package contextmenu
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -52,7 +53,7 @@ func newRich(t *testing.T) *rich {
 				}
 				Label(c, "People")
 				for i, name := range []string{"Pedro Duarte", "Colm Tuite"} {
-					if _, ok := CheckItem(c, name, h.person == i); ok {
+					if _, ok := RadioItem(c, name, h.person == i); ok {
 						h.person, h.open = i, false
 					}
 				}
@@ -66,6 +67,8 @@ func newRich(t *testing.T) *rich {
 func TestShortcutsShown(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(60, 60)
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	back, ok := h.tt.Find("Back")
 	if !ok {
 		t.Fatal("the menu did not open")
@@ -83,6 +86,8 @@ func TestShortcutsShown(t *testing.T) {
 func TestDisabledItem(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(60, 60)
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	if err := h.tt.Click("Forward"); err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +103,8 @@ func TestDisabledItem(t *testing.T) {
 func TestSubMenu(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(60, 60)
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	row, ok := h.tt.Find("More Tools")
 	if !ok {
 		t.Fatal("the submenu's row is not shown")
@@ -138,6 +145,8 @@ func TestSubMenu(t *testing.T) {
 func TestCheckItems(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(60, 60)
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	if err := h.tt.Click("Show Bookmarks"); err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +170,8 @@ func TestCheckItems(t *testing.T) {
 func TestPersonChooses(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(60, 60)
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	if err := h.tt.Click("Colm Tuite"); err != nil {
 		t.Fatal(err)
 	}

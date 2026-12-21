@@ -79,6 +79,7 @@ func TestSubMenuClickToggles(t *testing.T) {
 		t.Fatal("the submenu's items are not shown")
 	}
 }
+
 // Leaving the row and the panel closes the submenu after the hover grace.
 func TestSubMenuClosesAfterLeave(t *testing.T) {
 	open, sub := false, false

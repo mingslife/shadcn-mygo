@@ -49,7 +49,7 @@ func Menu(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()
 			panel.MinWidth(128)
 		}
 		panel.Gap(2).Padding(4).Radius(tk.Radius).
-			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
+			Background(tk.Popover).TextColor(tk.Foreground).FontSize(14).
 			Border(1, tk.Foreground.Alpha(0.1)).
 			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
 			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1)).
@@ -224,7 +224,7 @@ func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element
 		}
 		panel.MinWidth(128)
 		panel.Gap(2).Padding(4).Radius(tk.Radius).
-			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
+			Background(tk.Popover).TextColor(tk.Foreground).FontSize(14).
 			Border(1, tk.Foreground.Alpha(0.1)).
 			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
 			Transition(entrance)

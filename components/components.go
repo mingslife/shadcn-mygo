@@ -389,6 +389,7 @@ var (
 	ContextMenu          = contextmenu.Area
 	ContextMenuItem      = contextmenu.Item
 	ContextMenuCheckItem = contextmenu.CheckItem
+	ContextMenuRadioItem = contextmenu.RadioItem
 	ContextMenuSubMenu   = contextmenu.SubMenu
 	ContextMenuSeparator = contextmenu.Separator
 	ContextMenuLabel     = contextmenu.Label
@@ -397,6 +398,15 @@ var (
 type (
 	ContextMenuProps     = contextmenu.Props
 	ContextMenuItemProps = contextmenu.ItemProps
+	ContextMenuSide      = contextmenu.Side
+)
+
+const (
+	ContextMenuSidePointer = contextmenu.SidePointer
+	ContextMenuSideTop     = contextmenu.SideTop
+	ContextMenuSideRight   = contextmenu.SideRight
+	ContextMenuSideBottom  = contextmenu.SideBottom
+	ContextMenuSideLeft    = contextmenu.SideLeft
 )
 
 // Data Table
