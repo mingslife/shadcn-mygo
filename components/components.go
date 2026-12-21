@@ -357,11 +357,15 @@ var (
 type CollapsibleParts = collapsible.Parts
 
 // Combobox
-var Combobox = combobox.Combobox
+var (
+	Combobox         = combobox.Combobox
+	ComboboxMultiple = combobox.Multiple
+)
 
 type (
 	ComboboxProps = combobox.Props
 	ComboboxState = combobox.State
+	ComboboxGroup = combobox.Group
 )
 
 // Command
