@@ -600,8 +600,11 @@ const (
 // Kbd
 var (
 	Kbd      = kbd.Kbd
+	KbdWith  = kbd.KbdWith
 	KbdGroup = kbd.Group
 )
+
+type KbdProps = kbd.Props
 
 // Label
 var (
@@ -887,7 +890,10 @@ const (
 )
 
 // Tooltip
-var Tooltip = tooltip.Tooltip
+var (
+	Tooltip     = tooltip.Tooltip
+	TooltipWith = tooltip.TooltipWith
+)
 
 // Trace
 var (

@@ -36,6 +36,12 @@ const arrow = 5 // half-width of the arrow triangle
 // anchor, or below where there is no room; the arrow follows the side the
 // layout chose. Give anchor a Title for assistive technology.
 func Tooltip(c *ui.Context, anchor ui.Element, text string) ui.Element {
+	return TooltipWith(c, anchor, func() { ui.Text(c, text).SingleLine() })
+}
+
+// TooltipWith is Tooltip with custom content, for a tip that mixes text with
+// a key cap or an icon; build the content inside content.
+func TooltipWith(c *ui.Context, anchor ui.Element, content func()) ui.Element {
 	tk := theme.TokensOf(c)
 	return ui.TooltipBase(c, anchor, func(tip ui.Element) {
 		tip.Padding(6, 12).Radius(tk.Radius-2).
@@ -44,7 +50,9 @@ func Tooltip(c *ui.Context, anchor ui.Element, text string) ui.Element {
 			// side the layout chose (TooltipBase attaches top by default).
 			Margin(0, 0, arrow+4, 0).
 			Transition(entrance)
-		tip.Children(func() { ui.Text(c, text).SingleLine() })
+		tip.Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(content)
+		})
 		// DrawOver runs after layout with this frame's anchors (Draw sees
 		// the last frame's, unset on the first). The Exit copy replays it
 		// in a later pass, so reach the tip through a Handle bound each
