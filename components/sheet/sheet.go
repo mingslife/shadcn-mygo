@@ -1,4 +1,4 @@
-// Package sheet is the shadcn/ui Sheet (and Drawer) for MyGo: a panel that
+// Package sheet is the shadcn/ui Sheet for MyGo: a panel that
 // slides in from a window edge over a frosted backdrop.
 package sheet
 

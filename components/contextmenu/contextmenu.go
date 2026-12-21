@@ -97,7 +97,7 @@ func Area(c *ui.Context, target ui.Element, open *bool, p Props, content func())
 // RadioItem draws an exclusive choice with a trailing checkmark when selected.
 // The caller manages the group's selection.
 func RadioItem(c *ui.Context, label string, selected bool) (ui.Element, bool) {
-	return dropdownmenu.CheckItem(c, label, selected)
+	return dropdownmenu.RadioItem(c, label, selected, dropdownmenu.ItemProps{})
 }
 
 // Re-export the item builders so a page imports one package.

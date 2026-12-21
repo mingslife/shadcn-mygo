@@ -48,16 +48,23 @@ func Menu(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()
 		} else {
 			panel.MinWidth(128)
 		}
-		panel.Gap(2).Padding(4).Radius(tk.Radius).
+		panel.Role(ui.RoleMenu).Padding(4).MarginY(4).Radius(tk.Radius).
 			Background(tk.Popover).TextColor(tk.Foreground).FontSize(14).
 			Border(1, tk.Foreground.Alpha(0.1)).
 			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
 			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1)).
 			Transition(entrance)
 		if p.AlignEnd {
-			panel.AttachTo(trigger, ui.AnchorBottomRight, ui.AnchorTopRight)
+			panel.AttachTo(trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
-		panel.Children(content)
+		// Cap the scroll region to the room on the side where the popup
+		// can fit. AttachTo flips upward when there is more room there.
+		_, height := c.Size()
+		r := trigger.Bounds()
+		room := max(r.Y, height-r.Y-r.H)
+		panel.Children(func() {
+			ui.Scroll(c).FillWidth().MaxHeight(max(24, room-14)).Scrollbars(false).Children(content)
+		})
 	})
 }
 
@@ -77,14 +84,22 @@ type ItemProps struct {
 
 // Item draws one action row; chosen reports the click.
 func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
+	return item(c, label, p, ui.RoleMenuItem, false)
+}
+
+func item(c *ui.Context, label string, p ItemProps, role ui.Role, checked bool) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
 	row := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6).Radius(tk.Radius - 4).
-		Cursor(ui.CursorPointer).Shrink(0).FillWidth()
+		Cursor(ui.CursorPointer).Shrink(0).FillWidth().Role(role).Disabled(p.Disabled)
+	choice := role == ui.RoleMenuItemCheckBox || role == ui.RoleMenuItemRadio
+	if choice {
+		row.Checked(checked).PaddingStart(6).PaddingEnd(8)
+	}
 	fg := tk.Foreground
 	shortcutFG := tk.MutedForeground
 	switch {
 	case p.Disabled:
-		row.Opacity(0.5)
+		row.Opacity(0.5).DimDisabled(false)
 	case p.Destructive && row.Hovered():
 		bg := theme.Over(tk.Background, tk.Destructive.Alpha(0.1))
 		if tk.Dark {
@@ -108,6 +123,13 @@ func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
 		if p.Shortcut != "" {
 			ui.Text(c, p.Shortcut).SingleLine().FontSize(12).TextColor(shortcutFG)
 		}
+		if choice {
+			// Reserve the same trailing space when the check is hidden.
+			box := ui.Box(c).Size(18, 16).Shrink(0).Center()
+			if checked {
+				box.Children(func() { ui.Icon(c, check).FontSize(16).TextColor(fg) })
+			}
+		}
 	})
 	if p.Disabled {
 		return row, false
@@ -115,27 +137,20 @@ func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
 	return row, row.Clicked()
 }
 
-// CheckItem draws a checkable row, its check at the right while checked.
+// CheckItem draws a toggle with a trailing check when selected.
 func CheckItem(c *ui.Context, label string, checked bool) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
-	row := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6).Radius(tk.Radius - 4).
-		Cursor(ui.CursorPointer).Shrink(0).FillWidth()
-	fg := tk.Foreground
-	if row.Hovered() {
-		row.Background(tk.Accent)
-		fg = tk.AccentForeground
-	}
-	row.Children(func() {
-		ui.Text(c, label).SingleLine().Grow(1).FontSize(14).TextColor(fg)
-		// The check keeps its room while unchecked, so the labels line up.
-		box := ui.Box(c).Size(16, 16)
-		if checked {
-			box.Children(func() {
-				ui.Icon(c, check).FontSize(16).TextColor(fg)
-			})
-		}
-	})
-	return row, row.Clicked()
+	return CheckItemWith(c, label, checked, ItemProps{})
+}
+
+// CheckItemWith is CheckItem with optional item styling, icons and disabled state.
+func CheckItemWith(c *ui.Context, label string, checked bool, p ItemProps) (ui.Element, bool) {
+	return item(c, label, p, ui.RoleMenuItemCheckBox, checked)
+}
+
+// RadioItem draws an exclusive choice using the same trailing check as a toggle.
+// The caller owns the selected value.
+func RadioItem(c *ui.Context, label string, selected bool, p ItemProps) (ui.Element, bool) {
+	return item(c, label, p, ui.RoleMenuItemRadio, selected)
 }
 
 // subGrace is the hover-intent grace after the pointer leaves the row and
@@ -152,21 +167,26 @@ type subState struct {
 	suppress bool
 }
 
-var subs = map[*bool]*subState{}
+type SubMenuProps struct {
+	Icon *ui.SVG
+	// ChildOpen keeps this panel visible while an attached descendant is open.
+	ChildOpen *bool
+}
 
 // SubMenu draws the row that opens content in a panel to its right, while
 // *open: on hover, as shadcn's menus, and on a click, which toggles it. The
 // panel closes again a grace after the pointer leaves both the row and the
 // panel, or at once on a press elsewhere or Escape.
 func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element {
+	return SubMenuWith(c, label, open, SubMenuProps{}, content)
+}
+
+// SubMenuWith configures the submenu's trigger and optional nested state.
+func SubMenuWith(c *ui.Context, label string, open *bool, p SubMenuProps, content func()) ui.Element {
 	tk := theme.TokensOf(c)
-	st := subs[open]
-	if st == nil {
-		st = &subState{}
-		subs[open] = st
-	}
 	row := ui.Row(c).AlignItems(ui.Center).Gap(6).Padding(4, 6).Radius(tk.Radius - 4).
-		Cursor(ui.CursorPointer).Shrink(0).FillWidth()
+		Cursor(ui.CursorPointer).Shrink(0).FillWidth().Role(ui.RoleMenuItem).HasPopup(ui.PopupMenu)
+	st := ui.Local(row, "submenu", func() subState { return subState{} })
 	// The click decides first: a hover on the frame of the click must not
 	// reopen what the click just closed. The panel's hover is the previous
 	// frame's, read while it builds below; a frame of lag is well inside the
@@ -177,7 +197,7 @@ func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element
 		*open = !*open
 		st.suppress = !*open
 		st.leave = time.Time{}
-	case row.Hovered() || st.panelHovered:
+	case row.Hovered() || st.panelHovered || (*open && p.ChildOpen != nil && *p.ChildOpen):
 		if !st.suppress {
 			*open = true
 			st.leave = time.Time{}
@@ -194,10 +214,6 @@ func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element
 			// surfaces too.
 			c.Invalidate()
 		}
-	default:
-		if !st.suppress {
-			delete(subs, open)
-		}
 	}
 	if !row.Hovered() {
 		st.suppress = false
@@ -207,29 +223,40 @@ func SubMenu(c *ui.Context, label string, open *bool, content func()) ui.Element
 		row.Background(tk.Accent)
 		fg = tk.AccentForeground
 	}
+	row.Expanded(*open)
 	rtl := themeRTL(c)
 	row.Children(func() {
+		if p.Icon != nil {
+			ui.Icon(c, p.Icon).FontSize(16).TextColor(fg)
+		}
 		ui.Text(c, label).SingleLine().Grow(1).FontSize(14).TextColor(fg)
 		chev := ui.Icon(c, chevronRight).FontSize(16).TextColor(fg)
 		if rtl {
 			chev.Rotate(180)
 		}
 	})
-	ui.PopoverBase(c, row, open, func(panel ui.Element) {
+	panel := ui.PopoverBase(c, row, open, func(panel ui.Element) {
 		st.panelHovered = panel.Hovered()
 		if rtl {
 			panel.AttachTo(row, ui.AnchorLeft, ui.AnchorRight)
 		} else {
 			panel.AttachTo(row, ui.AnchorRight, ui.AnchorLeft)
 		}
-		panel.MinWidth(128)
-		panel.Gap(2).Padding(4).Radius(tk.Radius).
+		panel.Role(ui.RoleMenu).MinWidth(96)
+		panel.Padding(4).Radius(tk.Radius).
 			Background(tk.Popover).TextColor(tk.Foreground).FontSize(14).
 			Border(1, tk.Foreground.Alpha(0.1)).
 			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
 			Transition(entrance)
 		panel.Children(content)
 	})
+	if !*open {
+		st.panelHovered = false
+		if panel.Valid() && panel.Dismissed() {
+			// A dismissed submenu must not reopen from the same hover.
+			st.suppress = row.Hovered()
+		}
+	}
 	return row
 }
 
@@ -242,7 +269,7 @@ func Separator(c *ui.Context) ui.Element {
 // Label draws a muted section heading.
 func Label(c *ui.Context, text string) ui.Element {
 	tk := theme.TokensOf(c)
-	e := ui.Row(c).Padding(6, 6)
+	e := ui.Row(c).Padding(4, 6)
 	e.Children(func() {
 		ui.Text(c, text).SingleLine().FontSize(12).FontWeight(500).TextColor(tk.MutedForeground)
 	})
