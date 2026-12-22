@@ -48,7 +48,6 @@ import (
 	"github.com/mingslife/shadcn-mygo/components/menubar"
 	"github.com/mingslife/shadcn-mygo/components/message"
 	"github.com/mingslife/shadcn-mygo/components/messagescroller"
-	"github.com/mingslife/shadcn-mygo/components/nativeselect"
 	"github.com/mingslife/shadcn-mygo/components/navigationmenu"
 	"github.com/mingslife/shadcn-mygo/components/pagination"
 	"github.com/mingslife/shadcn-mygo/components/popover"
@@ -697,11 +696,6 @@ const (
 	MessageScrollerStart      = messagescroller.Start
 	MessageScrollerLastAnchor = messagescroller.LastAnchor
 )
-
-// Native Select
-var NativeSelect = nativeselect.Select
-
-type NativeSelectProps = nativeselect.Props
 
 // Navigation Menu
 var (

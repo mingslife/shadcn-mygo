@@ -46,3 +46,41 @@ func TestLongListClipsAndScrolls(t *testing.T) {
 		t.Errorf("selected = %q, want AEST", *sel)
 	}
 }
+
+func TestPopupFitsSmallWindowAndScrolls(t *testing.T) {
+	for _, options := range [][]string{
+		{"Apple", "Banana", "Blueberry", "Grapes", "Pineapple"},
+		{"UTC", "EST", "CST", "MST", "PST", "GMT", "CET", "JST", "IST", "AEST"},
+	} {
+		t.Run(options[0], func(t *testing.T) {
+			selected := ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Apply(c)
+				ui.Column(c).Fill().Center().Padding(20).Children(func() {
+					Select(c, &selected, Props{Options: options, Title: "Choose", Width: 200})
+				})
+			}, 638, 280)
+			if err := tt.Click("Choose"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(300 * time.Millisecond)
+			list, ok := tt.AccessByRole(ui.RoleListBox, "")
+			if !ok {
+				t.Fatal("option list not found")
+			}
+			if list.Bounds.Y < 0 || list.Bounds.Y+list.Bounds.H > 280 {
+				t.Fatalf("option list extends beyond window: %+v", list.Bounds)
+			}
+			r := list.Bounds
+			tt.Scroll(r.X+r.W/2, r.Y+r.H/2, 0, 1000)
+			tt.Advance(300 * time.Millisecond)
+			last := options[len(options)-1]
+			if err := tt.Click(last); err != nil {
+				t.Fatalf("last option not reachable: %v", err)
+			}
+			if selected != last {
+				t.Fatalf("selected %q, want %q", selected, last)
+			}
+		})
+	}
+}
