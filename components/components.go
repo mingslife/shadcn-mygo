@@ -707,9 +707,21 @@ var (
 type NavigationMenuItem = navigationmenu.Item
 
 // Pagination
-var Pagination = pagination.Pagination
+var (
+	Pagination         = pagination.Pagination
+	PaginationRoot     = pagination.Root
+	PaginationContent  = pagination.Content
+	PaginationItem     = pagination.Item
+	PaginationLink     = pagination.Link
+	PaginationPrevious = pagination.Previous
+	PaginationNext     = pagination.Next
+	PaginationEllipsis = pagination.Ellipsis
+)
 
-type PaginationProps = pagination.Props
+type (
+	PaginationProps     = pagination.Props
+	PaginationLinkProps = pagination.LinkProps
+)
 
 // Popover
 var Popover = popover.Popover
