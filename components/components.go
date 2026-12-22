@@ -654,15 +654,20 @@ type (
 
 // Message
 var (
-	Message        = message.Message
-	MessageGroup   = message.Group
-	MessageAvatar  = message.Avatar
-	MessageContent = message.Content
-	MessageHeader  = message.Header
-	MessageFooter  = message.Footer
+	Message           = message.Message
+	MessageGroup      = message.Group
+	MessageAvatar     = message.Avatar
+	MessageAvatarWith = message.AvatarWith
+	MessageContent    = message.Content
+	MessageHeader     = message.Header
+	MessageFooter     = message.Footer
+	MessageFooterWith = message.FooterWith
 )
 
-type MessageAlign = message.Align
+type (
+	MessageAlign       = message.Align
+	MessageAvatarProps = message.AvatarProps
+)
 
 const (
 	MessageStart = message.Start
@@ -670,7 +675,28 @@ const (
 )
 
 // Message Scroller
-var MessageScroller = messagescroller.Scroller
+var (
+	MessageScroller          = messagescroller.Scroller
+	MessageScrollerWith      = messagescroller.With
+	MessageScrollerItem      = messagescroller.Item
+	MessageScrollerRelease   = messagescroller.Release
+	MessageScrollerToMessage = messagescroller.ScrollToMessage
+	MessageScrollerToEnd     = messagescroller.ScrollToEnd
+	MessageScrollerToStart   = messagescroller.ScrollToStart
+	MessageScrollerAnchor    = messagescroller.CurrentAnchor
+	MessageScrollerVisible   = messagescroller.Visible
+)
+
+type (
+	MessageScrollerProps    = messagescroller.Props
+	MessageScrollerPosition = messagescroller.Position
+)
+
+const (
+	MessageScrollerEnd        = messagescroller.End
+	MessageScrollerStart      = messagescroller.Start
+	MessageScrollerLastAnchor = messagescroller.LastAnchor
+)
 
 // Native Select
 var NativeSelect = nativeselect.Select

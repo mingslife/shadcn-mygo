@@ -124,11 +124,19 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 	if !p.Vertical {
 		build = ui.Row
 	}
+	// No title and no description means no content slot: a media-only card,
+	// as <Attachment><AttachmentMedia variant="image">… alone.
+	hasContent := p.Title != "" || p.Description != ""
 	e := build(c).AlignItems(ui.Center).Gap(gap).Padding(pad, pad).
 		Radius(radius).Background(tk.Background).MinWidth(160).Shrink(0).
 		Cursor(ui.CursorPointer).Focusable().Label(p.Title).SnapAlignX(ui.Start)
 	if p.Vertical {
-		e.Width(120).MinWidth(0).AlignItems(ui.Start)
+		// rhea: w-24 media-only, w-30 with content.
+		w := float32(120)
+		if !hasContent {
+			w = 96
+		}
+		e.Width(w).MinWidth(0).AlignItems(ui.Start)
 	}
 	border := tk.Border
 	if p.State == Error {
@@ -184,28 +192,30 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 				}
 			}
 		})
-		col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
-		if p.Vertical {
-			col = ui.Column(c).Gap(2).FillWidth().MinWidth(0).PaddingX(4)
-		}
-		col.Children(func() {
-			title := func() ui.Element {
-				return ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(titleSize).FontWeight(500)
+		if hasContent {
+			col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
+			if p.Vertical {
+				col = ui.Column(c).Gap(2).FillWidth().MinWidth(0).PaddingX(4)
 			}
-			if p.State == Uploading || p.State == Processing {
-				shimmer.Text(c, tk, title)
-			} else {
-				title().TextColor(tk.Foreground)
-			}
-			if p.Description != "" && p.Size != SizeXS {
-				dc := tk.MutedForeground
-				if p.State == Error {
-					dc = tk.Destructive.Alpha(0.8)
+			col.Children(func() {
+				title := func() ui.Element {
+					return ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(titleSize).FontWeight(500)
 				}
-				ui.Text(c, p.Description).SingleLine().Ellipsis("…").FontSize(descSize).
-					TextColor(dc)
-			}
-		})
+				if p.State == Uploading || p.State == Processing {
+					shimmer.Text(c, tk, title)
+				} else {
+					title().TextColor(tk.Foreground)
+				}
+				if p.Description != "" && p.Size != SizeXS {
+					dc := tk.MutedForeground
+					if p.State == Error {
+						dc = tk.Destructive.Alpha(0.8)
+					}
+					ui.Text(c, p.Description).SingleLine().Ellipsis("…").FontSize(descSize).
+						TextColor(dc)
+				}
+			})
+		}
 		if p.Vertical {
 			// Vertical: the actions overlay the media's top-right corner,
 			// as nova's cn-attachment-actions (absolute top-3 right-3,
