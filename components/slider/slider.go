@@ -26,7 +26,8 @@ func Slider(c *ui.Context, value *float64, lo, hi float64, p Props) ui.Element {
 		e.Label(p.Title)
 	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
+		// Disabled halves the opacity itself.
+		e.Disabled(true)
 	}
 	hovered := e.Hovered() || e.Pressed()
 	e.Draw(func(pt *ui.Painter, r ui.Rect) {

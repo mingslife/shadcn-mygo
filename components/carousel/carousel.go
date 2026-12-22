@@ -172,7 +172,8 @@ func arrow(c *ui.Context, p Props, n int, forward bool) (ui.Element, bool) {
 		e.Background(tk.Muted)
 	}
 	if atEdge {
-		e.Disabled(true).Opacity(0.5)
+		// Disabled halves the opacity itself.
+		e.Disabled(true)
 	}
 	e.Children(func() {
 		ui.Icon(c, icon).FontSize(16).TextColor(tk.Foreground)

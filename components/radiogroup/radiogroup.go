@@ -207,7 +207,9 @@ func Control(c *ui.Context, selected *string, value string, p Props) ui.Element 
 		circle.Shadow(0, 0, 0, 3, ring)
 	}
 	if p.Disabled {
-		circle.Disabled(true).Opacity(0.5)
+		// Disabled halves the opacity itself; an extra Opacity(0.5) would
+		// quarter it.
+		circle.Disabled(true)
 	}
 	circle.Background(bg).Border(1, border)
 	if !p.Disabled && circle.FocusVisible() {

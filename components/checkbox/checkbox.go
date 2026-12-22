@@ -44,7 +44,8 @@ func Checkbox(c *ui.Context, checked *bool, p Props) ui.Element {
 		border, bg = tk.Primary, tk.Primary
 	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
+		// Disabled halves the opacity itself.
+		e.Disabled(true)
 	}
 	e.Background(bg).Border(1, border)
 

@@ -56,7 +56,8 @@ func Textarea(c *ui.Context, value *string, p Props) ui.Element {
 		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
 	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
+		// Disabled halves the opacity itself.
+		e.Disabled(true)
 		bg = theme.Over(tk.Background, tk.Input.Alpha(0.5))
 		if tk.Dark {
 			bg = theme.Over(tk.Background, tk.Input.Alpha(0.8))

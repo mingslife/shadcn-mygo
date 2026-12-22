@@ -149,7 +149,9 @@ func Combobox(c *ui.Context, selected *string, open *bool, s *State, p Props) ui
 			field.Label(p.Title)
 		}
 		if p.Disabled {
-			field.Disabled(true)
+			// The shell fades the whole field at 0.5; the input must not
+			// dim again inside it.
+			field.Disabled(true).DimDisabled(false)
 		}
 		if !insidePanel {
 			chevron = ui.ButtonBase(c).Size(16, 16).Radius(tk.Radius - 4).
