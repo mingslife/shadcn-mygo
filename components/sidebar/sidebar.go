@@ -16,6 +16,10 @@ type Props struct {
 	// Collapsed folds it to a rail of icons, the caller's flag: the chevron in
 	// the header folds it, and so may the app's own controls.
 	Collapsed *bool
+	// Collapsible is "icon" (the default), "offcanvas", or "none".
+	Collapsible string
+	// Side selects the border edge. The caller places the sidebar in its layout.
+	Side string
 }
 
 // railWidth is what the folded sidebar keeps, as shadcn's icon width.
@@ -29,15 +33,22 @@ func Sidebar(c *ui.Context, p Props, content func()) ui.Element {
 	if w == 0 {
 		w = 240
 	}
-	collapsed := p.Collapsed != nil && *p.Collapsed
+	collapsed := p.Collapsible != "none" && p.Collapsed != nil && *p.Collapsed
 	width := w
 	if collapsed {
 		width = railWidth
+		if p.Collapsible == "offcanvas" {
+			width = 0
+		}
 	}
 	// The column sits on its own surface, off the content's background.
 	e := ui.Column(c).FillHeight().Shrink(0).Gap(0).
-		Background(tk.Sidebar).BorderWidth(0, 1, 0, 0).
-		BorderColor(tk.Border).Clip()
+		Background(tk.Sidebar).BorderColor(tk.Border).Clip()
+	if p.Side == "right" {
+		e.BorderWidth(0, 0, 0, 1)
+	} else {
+		e.BorderWidth(0, 1, 0, 0)
+	}
 	// The layout width itself animates (200 ms ease-linear, as shadcn's
 	// fold), so the content beside it grows at exactly the sidebar's pace;
 	// a paint-only width transition would leave the two out of step.
@@ -60,7 +71,7 @@ func Header(c *ui.Context, content func()) ui.Element {
 // goes when the sidebar folds, the fold control at its end, and content, as a
 // dropdown menu's trigger, between them. Folded, only the control shows.
 func HeaderBar(c *ui.Context, p Props, title string, content func()) (ui.Element, bool) {
-	collapsed := p.Collapsed != nil && *p.Collapsed
+	collapsed := p.Collapsible != "none" && p.Collapsed != nil && *p.Collapsed
 	row := ui.Row(c).AlignItems(ui.Center).Gap(8).FillWidth()
 	var folded bool
 	row.Children(func() {
@@ -80,10 +91,9 @@ func HeaderBar(c *ui.Context, p Props, title string, content func()) (ui.Element
 	return row, folded
 }
 
-// Content draws the middle: the groups of the sidebar, clipped to the room the
-// header and footer leave. Wrap it in a Scroll for a long list of groups.
+// Content draws the scrollable middle between the header and footer.
 func Content(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(0).Grow(1).Shrink(0).FillWidth().Clip()
+	e := ui.Scroll(c).Gap(0).Grow(1).Shrink(1).MinHeight(0).FillWidth()
 	e.Children(content)
 	return e
 }
@@ -135,7 +145,10 @@ func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
 	collapsed := p.Collapsed != nil && *p.Collapsed
 	e := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(8).Radius(tk.Radius).
-		FillWidth().Shrink(0).Cursor(ui.CursorPointer).FocusRing(false)
+		FillWidth().Shrink(0).Cursor(ui.CursorPointer).Role(ui.RoleButton).Focusable().Label(label)
+	if p.Expanded != nil {
+		e.Expanded(*p.Expanded)
+	}
 	fg := tk.Foreground
 	switch {
 	case p.Active:
@@ -151,8 +164,12 @@ func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
 		if !collapsed {
 			ui.Text(c, label).SingleLine().Grow(1).FontSize(14).TextColor(fg)
 			if p.Expanded != nil {
+				angle := 90 * b2f(*p.Expanded)
+				if c.Direction() == ui.RightToLeft && !*p.Expanded {
+					angle = 180
+				}
 				ui.Icon(c, chevronRight).FontSize(16).TextColor(fg).
-					Rotate(90 * b2f(*p.Expanded))
+					Rotate(angle)
 			}
 		} else {
 			// The folded button keeps the icon centered on the rail.
@@ -177,7 +194,7 @@ func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
 func Sub(c *ui.Context, content func()) ui.Element {
 	tk := theme.TokensOf(c)
 	e := ui.Column(c).MarginX(14).Padding(2, 0).PaddingStart(10).Gap(0).
-		FillWidth().Shrink(0).BorderWidth(0, 0, 0, 1).BorderColor(tk.Border)
+		FillWidth().Shrink(0).BorderStartWidth(1).BorderColor(tk.Border)
 	e.Children(content)
 	return e
 }
@@ -186,7 +203,8 @@ func Sub(c *ui.Context, content func()) ui.Element {
 func SubItem(c *ui.Context, label string, active bool) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
 	e := ui.Row(c).AlignItems(ui.Center).Height(28).PaddingX(8).
-		Radius(tk.Radius - 4).FillWidth().Shrink(0).Cursor(ui.CursorPointer)
+		Radius(tk.Radius - 4).FillWidth().Shrink(0).Cursor(ui.CursorPointer).
+		Role(ui.RoleButton).Focusable().Label(label)
 	fg := tk.Foreground
 	if active {
 		e.Background(tk.Accent)
@@ -210,18 +228,23 @@ func Separator(c *ui.Context) ui.Element {
 // folds, as shadcn's SidebarTrigger. It reports a click.
 func Fold(c *ui.Context, p Props) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
-	collapsed := p.Collapsed != nil && *p.Collapsed
+	collapsed := p.Collapsible != "none" && p.Collapsed != nil && *p.Collapsed
 	e := ui.Row(c).Size(28, 28).Center().Radius(tk.Radius - 4).
-		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label("Toggle sidebar")
+		Cursor(ui.CursorPointer).Role(ui.RoleButton).Focusable().Shrink(0).Label("Toggle sidebar")
 	if e.Hovered() {
 		e.Background(tk.Muted)
 	}
 	e.Children(func() {
+		angle := 180 * b2f(collapsed)
+		if c.Direction() == ui.RightToLeft {
+			angle = 180 - angle
+		}
 		ui.Icon(c, chevron).FontSize(16).TextColor(tk.Foreground).
-			Rotate(180 * b2f(collapsed))
+			Rotate(angle)
 	})
-	if e.Clicked() && p.Collapsed != nil {
+	if e.Clicked() && p.Collapsed != nil && p.Collapsible != "none" {
 		*p.Collapsed = !*p.Collapsed
+		c.Invalidate()
 		return e, true
 	}
 	return e, false
@@ -232,18 +255,36 @@ func Fold(c *ui.Context, p Props) (ui.Element, bool) {
 func Trigger(c *ui.Context, p Props) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
 	e := ui.Row(c).Size(28, 28).Center().Radius(tk.Radius - 4).
-		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label("Toggle sidebar")
+		Cursor(ui.CursorPointer).Role(ui.RoleButton).Focusable().Shrink(0).Label("Toggle sidebar")
 	if e.Hovered() {
 		e.Background(tk.Muted)
 	}
 	e.Children(func() {
-		ui.Icon(c, panelLeft).FontSize(16).TextColor(tk.Foreground)
+		icon := ui.Icon(c, panelLeft).FontSize(16).TextColor(tk.Foreground)
+		if c.Direction() == ui.RightToLeft {
+			icon.Rotate(180)
+		}
 	})
-	if e.Clicked() && p.Collapsed != nil {
+	if e.Clicked() && p.Collapsed != nil && p.Collapsible != "none" {
 		*p.Collapsed = !*p.Collapsed
+		c.Invalidate()
 		return e, true
 	}
 	return e, false
+}
+
+// Shortcut handles Cmd+B (macOS) or Ctrl+B (other platforms). Call it once
+// per sidebar layout, not once per control.
+func Shortcut(c *ui.Context, p Props) bool {
+	if p.Collapsed == nil || p.Collapsible == "none" {
+		return false
+	}
+	if (c.Shortcut(ui.Cmd, ui.KeyB) || c.Shortcut(ui.Ctrl, ui.KeyB)) && !c.ShortcutRepeated() {
+		*p.Collapsed = !*p.Collapsed
+		c.Invalidate()
+		return true
+	}
+	return false
 }
 
 var (

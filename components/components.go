@@ -785,7 +785,11 @@ type ScrollAreaProps = scrollarea.Props
 // Select
 var Select = selectui.Select
 
-type SelectProps = selectui.Props
+type (
+	SelectProps = selectui.Props
+	SelectItem  = selectui.Item
+	SelectGroup = selectui.Group
+)
 
 // Separator
 var Separator = separator.Separator
@@ -848,6 +852,7 @@ var (
 	SidebarSeparator = sidebar.Separator
 	SidebarFold      = sidebar.Fold
 	SidebarTrigger   = sidebar.Trigger
+	SidebarShortcut  = sidebar.Shortcut
 )
 
 type (

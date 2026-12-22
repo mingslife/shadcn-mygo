@@ -85,7 +85,7 @@ func TestThumbInsets(t *testing.T) {
 					}
 					left := float32(first)/scale - r.X
 					right := r.X + r.W - float32(last+1)/scale
-					if left < 1.5 || right < 1.5 {
+					if left < 0.5 || right < 0.5 {
 						t.Fatalf("thumb touches or crosses edge: left=%v right=%v track=%+v", left, right, r)
 					}
 					wantLeft := on == (direction == ui.RightToLeft)

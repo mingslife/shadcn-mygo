@@ -53,6 +53,9 @@ func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
 		direction = Horizontal
 	}
 	outer := root(c, direction)
+	if p.Error != "" {
+		outer.TextColor(theme.TokensOf(c).Destructive)
+	}
 	if p.Horizontal && p.Description == "" && p.Error == "" {
 		outer.AlignItems(ui.Center)
 	}
@@ -64,6 +67,9 @@ func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
 				text += " *"
 			}
 			lbl = Label(c, text, p.Disabled)
+			if p.Error != "" {
+				lbl.TextColor(theme.TokensOf(c).Destructive)
+			}
 		}
 		var ctrl ui.Element
 		body := ui.Column(c).Gap(6).MinWidth(0)

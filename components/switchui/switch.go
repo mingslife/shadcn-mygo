@@ -24,6 +24,8 @@ type Props struct {
 	Size Size
 	// Disabled fades the switch to 50% and stops it responding.
 	Disabled bool
+	// Invalid marks the switch invalid and adds the destructive border and ring.
+	Invalid bool
 	// Title names the switch for assistive technology.
 	Title string
 }
@@ -45,8 +47,8 @@ func Switch(c *ui.Context, on *bool, p Props) ui.Element {
 		w, h, thumb = 24, 14, 12
 	}
 
-	track := ui.SwitchBase(c, on).Size(w, h).Padding(1.2).
-		Radius(999).Cursor(ui.CursorPointer).
+	track := ui.SwitchBase(c, on).Size(w, h).AlignItems(ui.Center).
+		Radius(999).Cursor(ui.CursorPointer).Invalid(p.Invalid).
 		FocusRing(false).Transition(transition)
 	if p.Title != "" {
 		track.Label(p.Title)
@@ -54,16 +56,22 @@ func Switch(c *ui.Context, on *bool, p Props) ui.Element {
 
 	bg := tk.Input
 	if tk.Dark {
-		bg = theme.Over(tk.Background, tk.Input.Alpha(0.8))
+		bg = tk.Input.Alpha(0.8)
 	}
 	if *on {
 		bg = tk.Primary
 	}
 	if p.Disabled {
-		track.Disabled(true).Opacity(0.5)
+		track.Disabled(true).DimDisabled(false).Opacity(0.5).Cursor(ui.CursorNotAllowed)
 	}
 	track.Background(bg).Border(1, ui.Transparent)
-	if !p.Disabled && track.FocusVisible() {
+	if p.Invalid {
+		border, ring := tk.Destructive, tk.Destructive.Alpha(0.2)
+		if tk.Dark {
+			border, ring = tk.Destructive.Alpha(0.5), tk.Destructive.Alpha(0.4)
+		}
+		track.Border(1, border).Shadow(0, 0, 0, 3, ring)
+	} else if !p.Disabled && track.FocusVisible() {
 		track.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
 	}
 
@@ -77,8 +85,8 @@ func Switch(c *ui.Context, on *bool, p Props) ui.Element {
 	}
 	targetX := float32(0)
 	if *on {
-		// The border also takes up space alongside the track's padding.
-		targetX = w - thumb - 2.4 - 2
+		// Nova translates the thumb by its own width minus two pixels.
+		targetX = thumb - 2
 		if c.Direction() == ui.RightToLeft {
 			targetX = -targetX
 		}
