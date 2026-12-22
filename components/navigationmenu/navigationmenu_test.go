@@ -2,6 +2,7 @@ package navigationmenu
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -46,6 +47,35 @@ func TestOnePanelAtATime(t *testing.T) {
 	}
 	if tt.HasText("Getting Started") {
 		t.Error("the Docs panel stayed after the API one opened")
+	}
+}
+
+func TestKeyboardAndImplicitState(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			Menu(c, []Item{
+				{Label: "First", Panel: func() { Link(c, nil, "First link", "") }},
+				{Label: "Second", Panel: func() { Link(c, nil, "Second link", "") }},
+			})
+		})
+	}, 560, 300)
+	tt.Move(500, 250)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if !tt.HasText("First link") {
+		t.Fatal("keyboard-opened panel did not remain open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tt.HasText("First link") {
+		t.Fatal("Escape did not close the panel")
+	}
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Second link") || tt.HasText("First link") {
+		t.Fatal("implicit open state did not switch panels")
 	}
 }
 
