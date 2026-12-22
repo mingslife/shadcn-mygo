@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/internal/addonmark"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -131,6 +132,14 @@ func group(c *ui.Context, p Props, field func() ui.Element) ui.Element {
 	}
 	if p.Disabled {
 		shell.Disabled(true)
+		// The disabled group fills with input/50 (dark /80), as
+		// has-disabled:bg-input/50; Disabled halves the whole group once.
+		a := float32(0.5)
+		if tk.Dark {
+			a = 0.8
+		}
+		bg = theme.Over(tk.Background, tk.Input.Alpha(a))
+		shell.Background(bg)
 	}
 
 	focused := false
@@ -193,18 +202,25 @@ func blockAddon(c *ui.Context, content func(), start, separator bool) {
 }
 
 // addon pads only its outer edge: pl-2 at the start, pr-2 at the end, as
-// cn-input-group-addon-align-inline-*.
+// cn-input-group-addon-align-inline-*. An addon holding a button or kbd
+// pulls 4.8 / 2.4px toward the border (has-[>button]:-mr-[0.3rem],
+// has-[>kbd]:-mr-[0.15rem]), so the button sits ~4px from the border.
 func addon(c *ui.Context, content func(), start bool) {
 	e := ui.Row(c).Center().Gap(8).Shrink(0)
-	if start {
-		e.PaddingStart(8)
-	} else {
-		e.PaddingEnd(8)
-	}
+	pull := ui.Local(e, "pull", func() float32 { return 0 })
+	prev := addonmark.Push(pull)
 	e.Children(func() {
 		inner := ui.Row(c).Center().Gap(8)
 		inner.Children(content)
 	})
+	addonmark.Pop(prev)
+	if start {
+		e.PaddingStart(8)
+		e.MarginStart(-*pull)
+	} else {
+		e.PaddingEnd(8)
+		e.MarginEnd(-*pull)
+	}
 }
 
 // Text draws a muted addon label.

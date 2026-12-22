@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -189,5 +190,32 @@ func TestLogicalAddonPositions(t *testing.T) {
 				t.Fatalf("unexpected addon positions: start=%+v end=%+v", start, end)
 			}
 		})
+	}
+}
+
+// A button in an inline addon sits ~4px from the group's border, as
+// has-[>button]:-mr-[0.3rem] pulls the addon's 8px padding toward it.
+func TestButtonAddonPullsToBorder(t *testing.T) {
+	value := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(30).Children(func() {
+			InputGroup(c, &value, Props{
+				Width: 280,
+				End: func() {
+					button.Button(c, "Search", button.ButtonProps{Variant: button.Secondary, Size: button.SizeXS})
+				},
+			})
+		})
+	}, 360, 200)
+	tt.Advance(50 * time.Millisecond)
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Search")
+	if !ok {
+		t.Fatal("Search button not found")
+	}
+	// The group spans x=30..310; the button's right edge lands 4.2px in.
+	gap := 310 - (btn.Bounds.X + btn.Bounds.W)
+	if gap < 3.5 || gap > 5 {
+		t.Errorf("button-to-border gap = %v, want ≈4.2", gap)
 	}
 }

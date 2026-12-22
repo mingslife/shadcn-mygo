@@ -864,12 +864,18 @@ type (
 var Skeleton = skeleton.Skeleton
 
 // Slider
-var Slider = slider.Slider
+var (
+	Slider      = slider.Slider
+	SliderMulti = slider.Multi
+)
 
 type SliderProps = slider.Props
 
 // Spinner
-var Spinner = spinner.Spinner
+var (
+	Spinner     = spinner.Spinner
+	SpinnerWith = spinner.With
+)
 
 // Switch
 var Switch = switchui.Switch

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/internal/addonmark"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -76,6 +77,7 @@ func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
 // StyleButton gives b, a button of any kind such as a menu trigger
 // (ui.MenuBase), the look of Button with label — the asChild escape hatch.
 func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.Element {
+	addonmark.Button()
 	tk := theme.TokensOf(c)
 	m := metricsOf(p.Size)
 	start := (p.Icon != nil && !p.IconEnd) || (p.Spinner && !p.SpinnerEnd)

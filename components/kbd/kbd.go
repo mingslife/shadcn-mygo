@@ -4,6 +4,7 @@ package kbd
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/internal/addonmark"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -21,6 +22,7 @@ func Kbd(c *ui.Context, label string) ui.Element {
 
 // KbdWith is Kbd with Props.
 func KbdWith(c *ui.Context, label string, p Props) ui.Element {
+	addonmark.Kbd()
 	tk := theme.TokensOf(c)
 	bg, fg := tk.Muted, tk.MutedForeground
 	if p.InTooltip {

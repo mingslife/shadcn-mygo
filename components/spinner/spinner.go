@@ -22,8 +22,15 @@ var arc = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width=
 // Spinner draws the rotating arc in the muted color, as an svg inheriting
 // its context's text color; set TextColor to override it.
 func Spinner(c *ui.Context) ui.Element {
+	return With(c, arc)
+}
+
+// With is Spinner turning icon instead of the default arc: replace the
+// glyph to customize the loading indicator, as editing Spinner's icon.
+func With(c *ui.Context, icon *ui.SVG) ui.Element {
 	tk := theme.TokensOf(c)
-	e := ui.Icon(c, arc).FontSize(16).TextColor(tk.MutedForeground)
+	e := ui.Icon(c, icon).FontSize(16).TextColor(tk.MutedForeground).
+		Role(ui.RoleStatus).Label("Loading")
 	e.Rotate(e.Keyframes("spin", spinFrames, spinOptions))
 	return e
 }
