@@ -934,8 +934,9 @@ const (
 
 // Toggle Group
 var (
-	ToggleGroup     = togglegroup.Group
-	ToggleGroupItem = togglegroup.Item
+	ToggleGroup            = togglegroup.Group
+	ToggleGroupItem        = togglegroup.Item
+	ToggleGroupItemContent = togglegroup.ItemContent
 )
 
 type (

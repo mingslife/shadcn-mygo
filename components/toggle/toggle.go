@@ -25,12 +25,14 @@ const (
 )
 
 type Props struct {
-	// Variant picks the surface: Outline adds a border.
+	// Variant picks the surface: Outline adds an input-colored border.
 	Variant Variant
-	// Size sets the height (36 default, 32 SM, 40 LG).
+	// Size sets the height (32 default, 28 SM, 36 LG).
 	Size Size
-	// Icon draws a leading 16px SVG.
+	// Icon draws a leading SVG (16px, 14 at SM).
 	Icon *ui.SVG
+	// IconOn replaces Icon while pressed, as the bookmark filling in.
+	IconOn *ui.SVG
 	// Disabled fades the toggle and stops it responding.
 	Disabled bool
 	// Title names the toggle for assistive technology.
@@ -43,45 +45,73 @@ var transition = ui.ElementTransition{
 	Colors:   true,
 }
 
-// Toggle draws the button toggling *on. Changed reports the flip.
-func Toggle(c *ui.Context, on *bool, label string, p Props) ui.Element {
+// Base draws the styled toggle without children, for callers building
+// their own content (a toggle group's custom item).
+func Base(c *ui.Context, on *bool, p Props) ui.Element {
 	tk := theme.TokensOf(c)
-	h, px := float32(36), float32(8)
+	h, fs := float32(32), float32(14)
+	radius := tk.Radius
 	switch p.Size {
 	case SizeSM:
-		h, px = 32, 6
+		h, fs = 28, 12.8
+		radius = min(tk.Radius-2, 12)
 	case SizeLG:
-		h, px = 40, 10
+		h = 36
 	}
-	e := ui.ToggleBase(c, on).Height(h).MinWidth(h).PaddingX(px).Gap(4).
-		Radius(tk.Radius - 2).Cursor(ui.CursorPointer).
-		FocusRing(false).Transition(transition)
+	// px-2.5; a leading icon tightens the start (pl-2, pl-1.5 at SM).
+	pl := float32(10)
+	if p.Icon != nil || p.IconOn != nil {
+		pl = 8
+		if p.Size == SizeSM {
+			pl = 6
+		}
+	}
+	e := ui.ToggleBase(c, on).Height(h).MinWidth(h).
+		PaddingStart(pl).PaddingEnd(10).Gap(4).
+		Radius(radius).Cursor(ui.CursorPointer).
+		FocusRing(false).Transition(transition).
+		FontSize(fs).FontWeight(500)
 	if p.Title != "" {
 		e.Label(p.Title)
 	}
 
-	fg := tk.MutedForeground
+	// nova: the label stays foreground; hover and pressed wash muted.
 	bg := ui.Transparent
 	if e.Hovered() || *on {
-		bg, fg = tk.Accent, tk.AccentForeground
+		bg = tk.Muted
 	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
+		// Disabled already halves the opacity (MyGo auto-dimming); an
+		// extra Opacity(0.5) would quarter it.
+		e.Disabled(true)
 	}
-	e.Background(bg).TextColor(fg)
+	e.Background(bg).TextColor(tk.Foreground)
 	if p.Variant == Outline {
-		e.Border(1, tk.Border)
+		e.Border(1, tk.Input)
 	}
 	if !p.Disabled && e.FocusVisible() {
 		e.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
 	}
+	return e
+}
 
+// Toggle draws the button toggling *on. Changed reports the flip.
+func Toggle(c *ui.Context, on *bool, label string, p Props) ui.Element {
+	e := Base(c, on, p)
+	icon := p.Icon
+	if *on && p.IconOn != nil {
+		icon = p.IconOn
+	}
+	fs, iconSize := float32(14), float32(16)
+	if p.Size == SizeSM {
+		fs, iconSize = 12.8, 14
+	}
 	e.Children(func() {
-		if p.Icon != nil {
-			ui.Icon(c, p.Icon).FontSize(16)
+		if icon != nil {
+			ui.Icon(c, icon).FontSize(iconSize)
 		}
 		if label != "" {
-			ui.Text(c, label).SingleLine().FontSize(14).FontWeight(500)
+			ui.Text(c, label).SingleLine().FontSize(fs).FontWeight(500)
 		}
 	})
 	return e
