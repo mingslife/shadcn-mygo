@@ -216,9 +216,9 @@ func item[V ui.BoolValue](label string, p ItemProps, role ui.AccessRole, checked
 		if p.Icon != nil {
 			ui.Icon(p.Icon).Style(s.FontSize(16), s.TextColor(fg))
 		}
-		ui.Text(label).Style(s.SingleLine(true), s.Grow(1), s.FontSize(14), s.TextColor(fg))
+		ui.Text(label).Style(s.SingleLine(true), s.Grow(1), s.FontSize(14), s.FixedLineHeight(20), s.TextColor(fg))
 		if p.Shortcut != "" {
-			ui.Text(p.Shortcut).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(shortcutFG))
+			ui.Text(p.Shortcut).Style(s.SingleLine(true), s.FontSize(12), s.FixedLineHeight(16), s.TextColor(shortcutFG))
 		}
 		if choice && !leadingChoice {
 			box := ui.Box().Style(s.Width(18), s.Height(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
