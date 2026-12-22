@@ -729,31 +729,45 @@ var Popover = popover.Popover
 type PopoverProps = popover.Props
 
 // Progress
-var Progress = progress.Progress
+var (
+	Progress     = progress.Progress
+	ProgressWith = progress.With
+)
+
+type ProgressProps = progress.Props
 
 // Questionnaire
-var Questionnaire = questionnaire.Questionnaire
+var (
+	Questionnaire          = questionnaire.Questionnaire
+	QuestionnaireWithProps = questionnaire.WithProps
+)
 
 type (
 	QuestionnaireQuestion = questionnaire.Question
 	QuestionnaireState    = questionnaire.State
+	QuestionnaireProps    = questionnaire.Props
 )
 
 // Radio Group
 var (
 	RadioGroup                    = radiogroup.Group
 	RadioGroupItem                = radiogroup.Item
+	RadioGroupItemWith            = radiogroup.With
 	RadioGroupItemWithLabelWeight = radiogroup.ItemWithLabelWeight
 	RadioGroupControl             = radiogroup.Control
 )
 
-type RadioGroupProps = radiogroup.Props
+type (
+	RadioGroupProps      = radiogroup.Props
+	RadioGroupLabelProps = radiogroup.LabelProps
+)
 
 // Resizable
 var (
-	ResizableGroup      = resizable.Group
-	ResizablePane       = resizable.Pane
-	ResizableHandleIcon = resizable.HandleIcon
+	ResizableGroup           = resizable.Group
+	ResizableGroupWithHandle = resizable.GroupWithHandle
+	ResizablePane            = resizable.Pane
+	ResizableHandleIcon      = resizable.HandleIcon
 )
 
 type ResizableOrientation = resizable.Orientation

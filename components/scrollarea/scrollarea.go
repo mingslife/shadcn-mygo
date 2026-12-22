@@ -12,12 +12,20 @@ type Props struct {
 	Height float32
 	// Width caps the region horizontally, 0 for the parent's width.
 	Width float32
+	// Horizontal scrolls a row sideways instead of scrolling vertically.
+	Horizontal bool
 }
 
 // ScrollArea draws the scrolling region; build the content inside content.
 func ScrollArea(c *ui.Context, p Props, content func()) ui.Element {
 	tk := theme.TokensOf(c)
-	e := ui.Scroll(c).Radius(tk.Radius)
+	var e ui.Element
+	if p.Horizontal {
+		e = ui.ScrollHorizontal(c).Radius(tk.Radius)
+	} else {
+		e = ui.Scroll(c).Radius(tk.Radius)
+	}
+	e.Focusable()
 	if p.Height > 0 {
 		e.Height(p.Height)
 	}

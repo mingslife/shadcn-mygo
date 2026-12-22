@@ -20,7 +20,7 @@ const thumb = 16
 // the caller; Changed reports a new value.
 func Slider(c *ui.Context, value *float64, lo, hi float64, p Props) ui.Element {
 	tk := theme.TokensOf(c)
-	e := ui.SliderBase(c, value, lo, hi).Height(20).PaddingX(thumb / 2).
+	e := ui.SliderBase(c, value, lo, hi).Height(20).
 		Cursor(ui.CursorPointer).FocusRing(false)
 	if p.Title != "" {
 		e.Label(p.Title)
@@ -30,16 +30,16 @@ func Slider(c *ui.Context, value *float64, lo, hi float64, p Props) ui.Element {
 	}
 	hovered := e.Hovered() || e.Pressed()
 	e.Draw(func(pt *ui.Painter, r ui.Rect) {
-		t := float32((*value - lo) / (hi - lo))
-		inner := ui.Rect{X: r.X + thumb/2, Y: r.Y + r.H/2 - 2, W: r.W - thumb, H: 4}
-		pt.Fill(inner, tk.Muted, 2)
+		t := float32(max(0, min(1, (*value-lo)/(hi-lo))))
+		// The track spans the full width, as cn-slider-track w-full; the thumb
+		// travels edge to edge inside it, as thumbAlignment="edge".
+		track := ui.Rect{X: r.X, Y: r.Y + r.H/2 - 2, W: r.W, H: 4}
+		pt.Fill(track, tk.Muted, 2)
+		cx := r.X + thumb/2 + max(0, r.W-thumb)*t
 		if t > 0 {
-			filled := inner
-			filled.W = inner.W * t
-			pt.Fill(filled, tk.Primary, 2)
+			pt.Fill(ui.Rect{X: track.X, Y: track.Y, W: cx - r.X, H: track.H}, tk.Primary, 2)
 		}
-		x := inner.X + inner.W*t - thumb/2
-		box := ui.Rect{X: x, Y: r.Y + r.H/2 - thumb/2, W: thumb, H: thumb}
+		box := ui.Rect{X: cx - thumb/2, Y: r.Y + r.H/2 - thumb/2, W: thumb, H: thumb}
 		if hovered && !p.Disabled {
 			pt.FocusRing(ui.Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}, [4]float32{999, 999, 999, 999})
 		}

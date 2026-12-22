@@ -141,3 +141,73 @@ func TestNestedVerticalDrag(t *testing.T) {
 		t.Errorf("dragging the inner divider moved the outer one to %v%%", h)
 	}
 }
+
+func TestHandleDragKeyboardAndDirection(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		dir    ui.Direction
+		o      Orientation
+		dx, dy float32
+		key    ui.Key
+	}{
+		{"horizontal", ui.LeftToRight, Horizontal, 30, 0, ui.KeyRight},
+		{"rtl", ui.RightToLeft, Horizontal, -30, 0, ui.KeyLeft},
+		{"vertical", ui.LeftToRight, Vertical, 0, 30, ui.KeyDown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			share := float32(50)
+			var first ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Apply(c)
+				ui.Column(c).Direction(tc.dir).Size(400, 200).Children(func() {
+					GroupWithHandle(c, &share, tc.o, func() {
+						first = Pane(c, func() {}).Bounds()
+					}, func() { Pane(c, func() {}) })
+				})
+			}, 400, 200)
+			tt.Frame()
+			x, y := first.X+first.W+.5, first.Y+first.H/2
+			if tc.dir == ui.RightToLeft && tc.o == Horizontal {
+				x = first.X - .5
+			}
+			if tc.o == Vertical {
+				x, y = first.X+first.W/2, first.Y+first.H+.5
+			}
+			// A pixel beside the divider is painted only at the grip.
+			img := tt.Image()
+			if tc.o == Vertical {
+				if img.RGBAAt(int(x+8), int(y+1)) == img.RGBAAt(int(x+30), int(y+1)) {
+					t.Fatal("horizontal grip is not painted at the divider")
+				}
+			} else if img.RGBAAt(int(x+1), int(y+8)) == img.RGBAAt(int(x+1), int(y+30)) {
+				t.Fatal("vertical grip is not painted at the divider")
+			}
+			drag(tt, tc.o == Vertical, x, y, tc.dx+tc.dy)
+			if share <= 50 {
+				t.Fatalf("drag failed: %v", share)
+			}
+			// The grip follows the rendered divider after dragging.
+			tt.Frame()
+			x, y = first.X+first.W+.5, first.Y+first.H/2
+			if tc.dir == ui.RightToLeft && tc.o == Horizontal {
+				x = first.X - .5
+			}
+			if tc.o == Vertical {
+				x, y = first.X+first.W/2, first.Y+first.H+.5
+			}
+			img = tt.Image()
+			if tc.o == Vertical {
+				if img.RGBAAt(int(x+8), int(y+1)) == img.RGBAAt(int(x+30), int(y+1)) {
+					t.Fatal("horizontal grip did not follow the divider")
+				}
+			} else if img.RGBAAt(int(x+1), int(y+8)) == img.RGBAAt(int(x+1), int(y+30)) {
+				t.Fatal("vertical grip did not follow the divider")
+			}
+			before := share
+			tt.Key(0, tc.key)
+			if share <= before {
+				t.Fatalf("keyboard did not move divider: %v -> %v", before, share)
+			}
+		})
+	}
+}

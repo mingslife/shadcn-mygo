@@ -20,8 +20,8 @@ func TestDragSetsValue(t *testing.T) {
 		t.Fatal("no slider named Volume")
 	}
 	b := info.Bounds
-	// Press at 75% across the inner track.
-	x := b.X + thumb/2 + (b.W-thumb)*0.75
+	// Press at 75% across the track, which spans the full width.
+	x := b.X + b.W*0.75
 	tt.Press(x, b.Y+b.H/2)
 	tt.Release(x, b.Y+b.H/2)
 	if value < 70 || value > 80 {

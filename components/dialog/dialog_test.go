@@ -118,6 +118,23 @@ func TestBackdropCloses(t *testing.T) {
 	}
 }
 
+func TestClickInsideBlankPanelDoesNotDismiss(t *testing.T) {
+	tt, open := newHarness(t)
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * modal.Duration)
+	panel, ok := tt.AccessByRole(ui.RoleDialog, "Edit profile")
+	if !ok {
+		t.Fatal("dialog not found")
+	}
+	r := panel.Bounds
+	tt.ClickAt(r.X+8, r.Y+r.H-8)
+	if !*open {
+		t.Fatal("clicking blank space inside the dialog closed it")
+	}
+}
+
 func TestCloseButton(t *testing.T) {
 	for _, tc := range []struct {
 		name string

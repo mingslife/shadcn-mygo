@@ -118,6 +118,8 @@ func ShowWith(c *ui.Context, open *bool, d time.Duration, draw func(panel ui.Ele
 
 		back.Children(func() {
 			panel = ui.Box(c).Role(ui.RoleDialog)
+			// A press on empty panel space must not hit the backdrop behind it.
+			panel.Clicked()
 			fk, ff := fadeInKey, fadeIn
 			if l.closing {
 				fk, ff = fadeOutKey, fadeOut
