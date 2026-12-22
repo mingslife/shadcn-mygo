@@ -82,7 +82,7 @@ func overviewSection() {
 					c.Badge("Destructive", c.BadgeProps{Variant: c.BadgeDestructive})
 					c.Badge("Ghost", c.BadgeProps{Variant: c.BadgeGhost})
 					c.Kbd("⌘K")
-					c.KbdGroup("Ctrl", "Shift", "P")
+					c.KbdGroup(func() { c.Kbd("Ctrl"); c.Kbd("Shift"); c.Kbd("P") })
 					c.Spinner()
 				})
 				c.Progress(prog)
@@ -514,8 +514,8 @@ func navigationSection() {
 			ui.Column().Style(s.Gap(16)).Children(func() {
 				c.Command(cmdState, c.CommandProps{}, func() {
 					c.CommandGroup("Suggestions", func() {
-						c.CommandItem(cmdState, 0, "Calendar", iconNav)
-						c.CommandItem(cmdState, 1, "Search", iconData)
+						c.CommandItem("Calendar", c.CommandItemProps{Icon: iconNav})
+						c.CommandItem("Search", c.CommandItemProps{Icon: iconData})
 					})
 				})
 				c.Separator(c.SeparatorHorizontal)
@@ -612,7 +612,7 @@ func overlaysSection() {
 		c.SheetHeader("Inspector", "Side sheet drawer.")
 		c.P("Sheet content goes here.")
 	})
-	c.Drawer(drawerOpen, c.DrawerProps{Side: c.DrawerBottom, Size: 300, Title: "Move Goal"}, func() {
+	c.Drawer(drawerOpen, c.DrawerProps{SwipeDirection: c.DrawerDown, Height: 300, Title: "Move Goal"}, func() {
 		c.DrawerHeader("Move Goal", "Drag the handle down or click Done to close.")
 		c.Muted("Daily target: 350 calories")
 		c.DrawerFooter(func() {

@@ -1,4 +1,4 @@
-// Package sheet is the shadcn/ui Sheet (and Drawer) for MyGo: a panel that
+// Package sheet is the shadcn/ui Sheet for MyGo: a panel that
 // slides in from a window edge over a frosted backdrop.
 package sheet
 
@@ -36,50 +36,56 @@ type Props struct {
 
 var xIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`))
 
+// slideOffset is shadcn's 2.5rem: the panel steps in from its edge rather than
+// from off the window. The slide takes 200 ms, as cn-sheet-content's duration.
 const (
 	slideOffset   = 40
 	slideDuration = 200 * time.Millisecond
 )
 
-// Slide draws the sheet while open is true; content builds its body.
+// Slide draws the sheet while open is true; content builds its body. The panel slides
+// in from its edge and fades, and slides out again when the flag clears, as
+// shadcn's cn-sheet-content and cn-sheet-overlay.
 func Slide(open *ui.Signal[bool], p Props, content func()) {
 	size := p.Size
 	if size == 0 {
 		size = 384
 	}
 	modal.Show(open, slideDuration, func(panel ui.Element, away func() float32) {
-		borderColor := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })
+		borderCol := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })
 		attrs := []s.Attr{
 			s.Gap(16),
 			s.Padding(24),
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 			s.FontSize(14),
-			s.BorderColor(borderColor),
-			ui.LiveOpacity(func() float32 { return 1 - away() }),
-			ui.LivePose(func() s.Transform {
-				a := away()
-				switch p.Side {
-				case Left:
-					return s.Transform{X: -a * slideOffset}
-				case Top:
-					return s.Transform{Y: -a * slideOffset}
-				case Bottom:
-					return s.Transform{Y: a * slideOffset}
-				default:
-					return s.Transform{X: a * slideOffset}
-				}
-			}),
+			s.Opacity(func() float32 { return 1 - away() }),
 		}
 		switch p.Side {
 		case Left:
-			attrs = append(attrs, s.Width(size), s.Height(s.Fill), s.AlignSelf(s.Start), s.BorderWidth(0, 1, 0, 0))
+			attrs = append(attrs,
+				s.Width(size), s.Height(s.Fill), s.AlignSelf(s.Start),
+				s.BorderWidth(0, 1, 0, 0), s.BorderColor(borderCol),
+				s.X(func() float32 { return -away() * slideOffset }),
+			)
 		case Top:
-			attrs = append(attrs, s.Height(size), s.Width(s.Fill), s.AlignSelf(s.Start), s.BorderWidth(0, 0, 1, 0))
+			attrs = append(attrs,
+				s.Height(size), s.Width(s.Fill), s.AlignSelf(s.Start),
+				s.BorderWidth(0, 0, 1, 0), s.BorderColor(borderCol),
+				s.Y(func() float32 { return -away() * slideOffset }),
+			)
 		case Bottom:
-			attrs = append(attrs, s.Height(size), s.Width(s.Fill), s.AlignSelf(s.End), s.BorderWidth(1, 0, 0, 0))
+			attrs = append(attrs,
+				s.Height(size), s.Width(s.Fill), s.AlignSelf(s.End),
+				s.BorderWidth(1, 0, 0, 0), s.BorderColor(borderCol),
+				s.Y(func() float32 { return away() * slideOffset }),
+			)
 		default:
-			attrs = append(attrs, s.Width(size), s.Height(s.Fill), s.AlignSelf(s.End), s.BorderWidth(0, 0, 0, 1))
+			attrs = append(attrs,
+				s.Width(size), s.Height(s.Fill), s.AlignSelf(s.End),
+				s.BorderWidth(0, 0, 0, 1), s.BorderColor(borderCol),
+				s.X(func() float32 { return away() * slideOffset }),
+			)
 		}
 		panel.Style(attrs...)
 		if p.Title != "" {
@@ -107,10 +113,17 @@ func Header(title, description string) ui.Element {
 	e := ui.Column().Style(s.Gap(6))
 	e.Children(func() {
 		if title != "" {
-			ui.Text(title).Style(s.FontSize(18), s.FontWeight(600), s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })))
+			ui.Text(title).Style(
+				s.FontSize(18),
+				s.FontWeight(600),
+				s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			)
 		}
 		if description != "" {
-			ui.Text(description).Style(s.FontSize(14), s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })))
+			ui.Text(description).Style(
+				s.FontSize(14),
+				s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+			)
 		}
 	})
 	return e

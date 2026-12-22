@@ -7,15 +7,16 @@ package theme
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	// Tokens are the shadcn semantic colors (neutral base color, new-york-v4),
-	// converted from the theme's oklch CSS variables. Radius is --radius in px;
-	// components use rounded-md = Radius-2.
 )
 
+// Tokens are the shadcn semantic colors (neutral base color, new-york-v4),
+// converted from the theme's oklch CSS variables. Radius is --radius in px;
+// components use rounded-md = Radius-2.
 type Tokens struct {
 	Dark                           bool
 	Background, Foreground         s.Color
 	Card                           s.Color
+	Popover                        s.Color
 	Primary, PrimaryForeground     s.Color
 	Secondary, SecondaryForeground s.Color
 	Muted, MutedForeground         s.Color
@@ -33,6 +34,7 @@ var lightTokens = Tokens{
 	Background:          OKLCH(1, 0, 0),
 	Foreground:          OKLCH(0.145, 0, 0),
 	Card:                OKLCH(1, 0, 0),
+	Popover:             OKLCH(1, 0, 0),
 	Primary:             OKLCH(0.205, 0, 0),
 	PrimaryForeground:   OKLCH(0.985, 0, 0),
 	Secondary:           OKLCH(0.97, 0, 0),
@@ -61,6 +63,7 @@ var darkTokens = Tokens{
 	Background:          OKLCH(0.145, 0, 0),
 	Foreground:          OKLCH(0.985, 0, 0),
 	Card:                OKLCH(0.205, 0, 0),
+	Popover:             OKLCH(0.205, 0, 0),
 	Primary:             OKLCH(0.922, 0, 0),
 	PrimaryForeground:   OKLCH(0.205, 0, 0),
 	Secondary:           OKLCH(0.269, 0, 0),

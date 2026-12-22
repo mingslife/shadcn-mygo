@@ -2,12 +2,15 @@ package contextmenu
 
 import (
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
+// rich is the docs demo's menu: a submenu, shortcuts, checkable items and a
+// heading, which the tests below press in turn.
 type rich struct {
 	tt        *ui.Tester
 	open      *ui.Signal[bool]
@@ -27,11 +30,9 @@ func newRich(t *testing.T) *rich {
 	}
 	h.tt = ui.NewTester(func() {
 		theme.Apply()
+		tk := theme.TokensOf()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			area := ui.Box().Style(
-				s.Width(320), s.Height(140), s.BorderWidth(1),
-				s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
-			)
+			area := ui.Box().Style(s.Width(320), s.Height(140), s.BorderWidth(1), s.BorderColor(tk.Border))
 			Area(area, h.open, Props{Width: 224}, func() {
 				choose := func(label string) {
 					h.chosen = label
@@ -49,9 +50,9 @@ func newRich(t *testing.T) *rich {
 				})
 				Label("People")
 				for i, name := range []string{"Pedro Duarte", "Colm Tuite"} {
-					i, name := i, name
-					CheckItem(name, ui.NewMemo(func() bool { return h.person.Get() == i })).OnClick(func() {
-						h.person.Set(i)
+					idx := i
+					RadioItem(name, func() bool { return h.person.Get() == idx }).OnClick(func() {
+						h.person.Set(idx)
 						h.open.Set(false)
 					})
 				}
@@ -61,9 +62,12 @@ func newRich(t *testing.T) *rich {
 	return h
 }
 
+// The shortcuts show at the right of their items.
 func TestShortcutsShown(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	back, ok := h.tt.Find("Back")
 	if !ok {
 		t.Fatal("the menu did not open")
@@ -77,39 +81,47 @@ func TestShortcutsShown(t *testing.T) {
 	}
 }
 
+// A disabled item reports nothing.
 func TestDisabledItem(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	if err := h.tt.Click("Forward"); err != nil {
 		t.Fatal(err)
 	}
 	if h.chosen != "" {
 		t.Errorf("a disabled item reported %q", h.chosen)
 	}
-	if !h.open.Get() {
+	if !h.open.Peek() {
 		t.Error("a disabled item closed the menu")
 	}
 }
 
+// The submenu opens to the right of its row, on hover or on a click.
 func TestSubMenu(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	row, ok := h.tt.Find("More Tools")
 	if !ok {
 		t.Fatal("the submenu's row is not shown")
 	}
+	// The pointer rests on the row, so hover opens first; the click toggles
+	// it shut, and a second click opens it again.
 	if err := h.tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	if h.tools.Get() {
+	if h.tools.Peek() {
 		t.Fatal("clicking the hover-open row did not close the submenu")
 	}
 	if err := h.tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	if !h.tools.Get() {
+	if !h.tools.Peek() {
 		t.Fatal("clicking the row again did not open the submenu")
 	}
 	sub, ok := h.tt.Find("Save Page…")
@@ -119,6 +131,7 @@ func TestSubMenu(t *testing.T) {
 	if sub.X <= row.X {
 		t.Errorf("the submenu is at x=%v, not to the right of its row at x=%v", sub.X, row.X)
 	}
+	// A destructive item is there in the destructive color.
 	if err := h.tt.Click("Delete"); err != nil {
 		t.Fatal(err)
 	}
@@ -127,19 +140,23 @@ func TestSubMenu(t *testing.T) {
 	}
 }
 
+// Checkable items toggle, and their check sits at the right.
 func TestCheckItems(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	if err := h.tt.Click("Show Bookmarks"); err != nil {
 		t.Fatal(err)
 	}
-	if h.bookmarks.Get() {
+	if h.bookmarks.Peek() {
 		t.Error("the checkable item did not toggle")
 	}
 	label, ok := h.tt.Find("Show Bookmarks")
 	if !ok {
 		t.Fatal("the item went with the menu")
 	}
+	// The check sits after the label, in the row's right end.
 	if _, ok := h.tt.Find("Show Full URLs"); ok {
 		t.Fatal("an item that was not built is shown")
 	}
@@ -148,16 +165,19 @@ func TestCheckItems(t *testing.T) {
 	}
 }
 
+// Choosing a person closes the menu, as a menu item does.
 func TestPersonChooses(t *testing.T) {
 	h := newRich(t)
 	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
+	h.tt.Advance(50 * time.Millisecond)
+	h.tt.Frame()
 	if err := h.tt.Click("Colm Tuite"); err != nil {
 		t.Fatal(err)
 	}
-	if h.person.Get() != 1 {
-		t.Errorf("chose person %d, want 1", h.person.Get())
+	if h.person.Peek() != 1 {
+		t.Errorf("chose person %d, want 1", h.person.Peek())
 	}
-	if h.open.Get() {
+	if h.open.Peek() {
 		t.Error("the menu stayed open after choosing a person")
 	}
 }

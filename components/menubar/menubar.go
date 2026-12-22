@@ -9,7 +9,7 @@ import (
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// Menu is one titled menu of the bar: its title, the flag that opens it, and
+// Menu is one titled menu of the bar: its title, the signal that opens it, and
 // the items its content builds.
 type Menu struct {
 	Title   string
@@ -21,94 +21,101 @@ type Menu struct {
 
 // Bar draws the menus on a row; opening one closes the others, as a menu bar
 // shows one at a time. Items are the Dropdown Menu's.
-func CheckItem[V ui.BoolValue](label string, checked V) ui.Element {
-	return dropdownmenu.CheckItem(label, checked)
+func Bar(menus []Menu) ui.Element {
+	return BarWidth(0, menus)
 }
 
-func Bar(menus []Menu) ui.Element {
+// BarWidth is Bar with a fixed width, as the docs' w-72 bar; 0 fits the
+// titles.
+func BarWidth(width float32, menus []Menu) ui.Element {
 	tk := theme.TokensOf()
-	anyOpen := func() bool {
-		for _, m := range menus {
-			if m.Open != nil && m.Open.Peek() {
-				return true
-			}
-		}
-		return false
-	}
-
-	bar := ui.Row().Style(
-		s.Align(s.Center), s.Justify(s.Center), s.Gap(0), s.Height(32),
-		s.Padding(3), s.Radius(tk.Radius), s.BorderWidth(1),
+	attrs := []s.Attr{
+		s.Align(s.Center),
+		s.Gap(2),
+		s.Height(32),
+		s.Padding(3),
+		s.Radius(tk.Radius),
+		s.BorderWidth(1),
 		s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
 		s.NoShrink(true),
-	)
+	}
+	if width > 0 {
+		attrs = append(attrs, s.Width(width))
+	}
+	bar := ui.Row().Style(attrs...)
 	bar.Children(func() {
+		anyOpen := func() bool {
+			for _, m := range menus {
+				if m.Open.Peek() {
+					return true
+				}
+			}
+			return false
+		}
 		for _, m := range menus {
 			m := m
-			openAtPress := false
+			var openAtPress bool
 			trigger := ui.ButtonBase().Style(
-				s.Padding(2, 6), s.Radius(tk.Radius-4),
-				s.Cursor(s.CursorPointer), s.NoShrink(true),
+				s.Padding(2, 6),
+				s.Radius(tk.Radius-4),
+				s.Cursor(s.CursorPointer),
+				s.NoShrink(true),
 				s.Background(func() s.Color {
-					if m.Open != nil && m.Open.Get() {
+					if m.Open.Get() {
 						return theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })
 					}
 					return s.Transparent
 				}),
 				s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted }))),
 			).FocusRing(false)
-
-			trigger.OnPress(func(down bool) {
-				if down && m.Open != nil {
+			trigger.Children(func() {
+				ui.Text(m.Title).Style(
+					s.SingleLine(true),
+					s.FontSize(14),
+					s.FontWeight(500),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+				)
+			})
+			trigger.OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress {
 					openAtPress = m.Open.Peek()
 				}
 			})
 			trigger.OnClick(func() {
-				if m.Open == nil {
-					return
-				}
 				want := !openAtPress
 				for j := range menus {
-					if menus[j].Open != nil {
-						menus[j].Open.Set(false)
-					}
+					menus[j].Open.Set(false)
 				}
 				m.Open.Set(want)
 			})
 			trigger.OnHover(func(in bool) {
-				if in && m.Open != nil && anyOpen() && !m.Open.Peek() {
+				if in && anyOpen() && !m.Open.Peek() {
 					for j := range menus {
-						if menus[j].Open != nil {
-							menus[j].Open.Set(false)
-						}
+						menus[j].Open.Set(false)
 					}
 					m.Open.Set(true)
 				}
 			})
-
-			trigger.Children(func() {
-				ui.Text(m.Title).Style(
-					s.SingleLine(true), s.FontSize(14), s.FontWeight(500),
-					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
-				)
-			})
-
 			ui.PopoverBase(trigger, m.Open, func(panel ui.Element) {
-				attrs := []s.Attr{
-					s.Gap(2), s.Padding(4), s.Radius(tk.Radius),
-					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+				pAttrs := []s.Attr{
+					s.Gap(2),
+					s.Padding(4),
+					s.Radius(tk.Radius),
+					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 					s.FontSize(14),
 					s.BorderWidth(1),
 					s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
-					s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
+					s.Shadow(s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
 				}
 				if m.Width > 0 {
-					attrs = append(attrs, s.Width(m.Width))
+					pAttrs = append(pAttrs, s.Width(m.Width))
 				} else {
-					attrs = append(attrs, s.MinWidth(128))
+					pAttrs = append(pAttrs, s.MinWidth(144))
 				}
-				panel.Style(attrs...).Children(m.Content)
+				panel.Style(pAttrs...)
+				// The menubar's checks and dots sit before their labels.
+				panel.Children(func() { dropdownmenu.LeadingChoice(m.Content) })
 			})
 		}
 	})
@@ -117,12 +124,26 @@ func Bar(menus []Menu) ui.Element {
 
 // Re-export the item builders so a page imports one package.
 var (
-	Item = dropdownmenu.Item
-
+	Item      = dropdownmenu.Item
 	SubMenu   = dropdownmenu.SubMenu
 	Separator = dropdownmenu.Separator
 	Label     = dropdownmenu.Label
 )
 
-// ItemProps configures an item row: its icon, shortcut and colors.
+// CheckItem draws a checkable menu item.
+func CheckItem[V ui.BoolValue](label string, checked V) ui.Element {
+	return dropdownmenu.CheckItem(label, checked)
+}
+
+// CheckItemWith is CheckItem with extra props.
+func CheckItemWith[V ui.BoolValue](label string, checked V, p ItemProps) ui.Element {
+	return dropdownmenu.CheckItemWith(label, checked, p)
+}
+
+// RadioItem draws a mutually exclusive radio menu item.
+func RadioItem[V ui.BoolValue](label string, selected V, p ItemProps) ui.Element {
+	return dropdownmenu.RadioItem(label, selected, p)
+}
+
+// ItemProps configures an item row.
 type ItemProps = dropdownmenu.ItemProps

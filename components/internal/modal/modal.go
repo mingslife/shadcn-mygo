@@ -52,6 +52,7 @@ func ShowWith(open *ui.Signal[bool], d time.Duration, draw func(panel ui.Element
 	away := ui.NewAnimated(1, anim)
 	var cancelExit func()
 	c := ui.Current()
+	dir := ui.Untrack(c.Direction)
 	stopExit := func() {
 		if cancelExit != nil {
 			cancelExit()
@@ -87,7 +88,7 @@ func ShowWith(open *ui.Signal[bool], d time.Duration, draw func(panel ui.Element
 
 	ui.Show(shown, func() {
 		ui.Overlay(func() {
-			back := ui.Box().Style(
+			back := ui.Box().Direction(dir).Style(
 				style.Position(style.Absolute),
 				style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
 				style.Align(style.Center), style.Justify(style.Center),

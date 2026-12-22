@@ -32,7 +32,7 @@ func TestSubMenuHover(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("hovering the row did not open the submenu")
 	}
 	item, ok := tt.Find("Save Page…")
@@ -66,14 +66,14 @@ func TestSubMenuClickToggles(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if sub.Get() {
+	if sub.Peek() {
 		t.Fatal("clicking the hover-open row did not close the submenu")
 	}
 	if err := tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("clicking the row again did not open the submenu")
 	}
 	if _, ok := tt.Find("Save Page…"); !ok {
@@ -103,16 +103,16 @@ func TestSubMenuClosesAfterLeave(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("hovering the row did not open the submenu")
 	}
 	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Frame()
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("the submenu closed before the hover grace elapsed")
 	}
 	tt.Advance(400 * time.Millisecond)
-	if sub.Get() {
+	if sub.Peek() {
 		t.Fatal("the submenu stayed open after the pointer left and the grace elapsed")
 	}
 }
@@ -140,14 +140,14 @@ func TestSubMenuClickCloseHoldsUnderHover(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: row0.X + row0.W/2, Y: row0.Y + row0.H/2})
 	tt.Frame()
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("hovering the row did not open the submenu")
 	}
 	if err := tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if sub.Get() {
+	if sub.Peek() {
 		t.Fatal("the click-closed submenu reopened under the resting pointer")
 	}
 	tt.MoveTo(ui.Point{X: 5, Y: 5})
@@ -158,7 +158,7 @@ func TestSubMenuClickCloseHoldsUnderHover(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("a fresh hover did not reopen the submenu")
 	}
 }

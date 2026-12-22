@@ -16,6 +16,7 @@ func TestRowItem(t *testing.T) {
 		ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
 			Item(Props{Variant: Outline, Group: Row, Title: "Security"}, func() {
 				Media(func() {
+					// TODO(mygo 1.0): .Background(theme.TokensOf().Muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(s.Width(32), s.Height(32), s.Radius(6), s.Background(theme.TokensOf().Muted))
 				})
 				Content(func() {
@@ -70,6 +71,7 @@ func TestColumnItem(t *testing.T) {
 			Item(Props{Variant: Muted, Group: Column}, func() {
 				Header(func() {
 					Media(func() {
+						// TODO(mygo 1.0): .Background(theme.TokensOf().Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Box().Style(s.Width(24), s.Height(24), s.Radius(99), s.Background(theme.TokensOf().Border))
 					})
 					Content(func() {
@@ -96,5 +98,134 @@ func TestColumnItem(t *testing.T) {
 	img := tt.Image()
 	if p := img.RGBAAt(int(head.X-6), int(head.Y+head.H/2)); p.R > 250 {
 		t.Error("the muted item is not filled")
+	}
+}
+
+// Group stacks items with the size's gap.
+func TestGroupGap(t *testing.T) {
+	var elems []ui.Element
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Group(SizeDefault, func() {
+				for _, title := range []string{"One", "Two"} {
+					e := Item(Props{Variant: Outline}, func() {
+						Content(func() { Title(title) })
+					})
+					elems = append(elems, e)
+				}
+			})
+		})
+	}, 400, 240)
+	tt.Frame()
+	b0, b1 := elems[0].LayoutBounds(), elems[1].LayoutBounds()
+	gap := b1.Y - (b0.Y + b0.H)
+	if gap < 15 || gap > 17 {
+		t.Errorf("gap between boxes = %v, want 16", gap)
+	}
+}
+
+// The image mediasquare follows the item's size: 40 default, 24 for XS.
+func TestMediaImageSize(t *testing.T) {
+	for _, tc := range []struct {
+		size Size
+		want float32
+	}{{SizeDefault, 40}, {SizeSM, 32}, {SizeXS, 24}} {
+		var elem ui.Element
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				Item(Props{Size: tc.size}, func() {
+					elem = MediaWith(MediaProps{Variant: MediaImage}, func() {})
+				})
+			})
+		}, 400, 240)
+		tt.Frame()
+		box := elem.LayoutBounds()
+		if box.W != tc.want {
+			t.Errorf("size %v: media box %v, want %v", tc.size, box.W, tc.want)
+		}
+	}
+}
+
+// XS drops the description to 12px and the content gap to zero.
+func TestXSDescription(t *testing.T) {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Item(Props{Size: SizeXS}, func() {
+				Content(func() {
+					Title("Heading")
+					Description("Small print")
+				})
+			})
+		})
+	}, 400, 240)
+	tt.Frame()
+	d, ok := tt.Find("Small print")
+	if !ok {
+		t.Fatal("description not drawn")
+	}
+	if d.H > 18 {
+		t.Errorf("description height %v, want the 12px font", d.H)
+	}
+}
+
+// With a description the media hangs at the top beside the title, not
+// centered against both lines; without one it stays centered.
+func TestMediaTopWithDescription(t *testing.T) {
+	for _, withDesc := range []bool{true, false} {
+		var media, title ui.Rect
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				Item(Props{Variant: Outline}, func() {
+					m := MediaWith(MediaProps{Variant: MediaIcon}, func() {
+						ui.Box().Style(s.Width(16), s.Height(16))
+					})
+					Content(func() {
+						t := Title("Heading")
+						media, title = m.LayoutBounds(), t.LayoutBounds()
+						if withDesc {
+							Description("Second line")
+						}
+					})
+				})
+			})
+		}, 400, 240)
+		for i := 0; i < 3; i++ {
+			tt.Frame()
+		}
+		if withDesc {
+			if media.Y > title.Y+4 {
+				t.Errorf("media at y=%v, want it level with the title at y=%v", media.Y, title.Y)
+			}
+		} else if media.Y < title.Y {
+			t.Errorf("media at y=%v above the title at y=%v, want centered", media.Y, title.Y)
+		}
+	}
+}
+
+// A long description wraps to a second line instead of truncating, as
+// line-clamp-2.
+func TestDescriptionWraps(t *testing.T) {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Item(Props{Variant: Outline}, func() {
+				Content(func() {
+					Title("Model")
+					Description("Everyday tasks and UI generation.")
+				})
+			}).Style(s.Width(160))
+		})
+	}, 400, 240)
+	tt.Frame()
+	d, ok := tt.Find("Everyday tasks and UI generation.")
+	if !ok {
+		t.Fatal("description not drawn")
+	}
+	if d.H < 30 {
+		t.Errorf("description height %v, want two wrapped lines", d.H)
 	}
 }

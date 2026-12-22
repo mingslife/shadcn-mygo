@@ -32,7 +32,7 @@ func TestSubMenuPanelHoverKeepsOpen(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("hovering the row did not open the submenu")
 	}
 	item, ok := tt.Find("Save Page…")
@@ -41,13 +41,13 @@ func TestSubMenuPanelHoverKeepsOpen(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: item.X + item.W/2, Y: item.Y + item.H/2})
 	tt.Advance(400 * time.Millisecond)
-	if !sub.Get() {
+	if !sub.Peek() {
 		t.Fatal("the submenu closed while the pointer rests in its panel")
 	}
 	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
-	if sub.Get() {
+	if sub.Peek() {
 		t.Fatal("the submenu stayed open after the pointer left both row and panel")
 	}
 }

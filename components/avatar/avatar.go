@@ -15,10 +15,11 @@ const (
 	Default Size = iota
 	Small
 	Large
+	ExtraLarge
 )
 
 type Props struct {
-	// Size picks the circle: 32 (default), 24 (Small) or 40 (Large).
+	// Size picks the circle: 32 (default), 24 (Small), 40 (Large), or 48 (ExtraLarge).
 	Size Size
 	// Image draws a picture (a *ui.Bitmap or *ui.SVG) filling the circle.
 	Image ui.ImageSource
@@ -41,6 +42,8 @@ func boxOf(s Size) float32 {
 		return 24
 	case Large:
 		return 40
+	case ExtraLarge:
+		return 48
 	}
 	return 32
 }
@@ -53,12 +56,28 @@ func Avatar(p Props) ui.Element {
 	if p.Ring {
 		ring = 2
 	}
-	e := ui.Box().Style(style.Width(box+2*ring), style.Height(box+2*ring), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
-	if p.Ring {
-		e.Style(style.Background(tk.Background))
+	attrs := []style.Attr{
+		style.Width(box + 2*ring),
+		style.Height(box + 2*ring),
+		style.Radius(999),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.NoShrink(true),
 	}
+	if p.Ring {
+		attrs = append(attrs, style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })))
+	}
+	e := ui.Box().Style(attrs...)
 	e.Children(func() {
-		inner := ui.Box().Style(style.Width(box), style.Height(box), style.Radius(999), style.Overflow(style.Clip), style.Background(tk.Muted), style.Align(style.Center), style.Justify(style.Center))
+		inner := ui.Box().Style(
+			style.Width(box),
+			style.Height(box),
+			style.Radius(999),
+			style.Overflow(style.Clip),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+		)
 		inner.Children(func() {
 			if p.Image != nil {
 				ui.Image(func() ui.ImageSource { return p.Image }).Fit(ui.Cover).Style(style.Width(box), style.Height(box))
@@ -67,7 +86,10 @@ func Avatar(p Props) ui.Element {
 				if p.Size == Small {
 					fs = 12
 				}
-				ui.Text(p.Fallback).Style(style.FontSize(fs), style.TextColor(tk.MutedForeground))
+				ui.Text(p.Fallback).Style(
+					style.FontSize(fs),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+				)
 			}
 		})
 		// The hairline over the picture, as after:border-border.
@@ -80,18 +102,38 @@ func Avatar(p Props) ui.Element {
 			switch p.Size {
 			case Small:
 				b = 8
-			case Large:
+			case Large, ExtraLarge:
 				b = 12
 			}
 			fill := p.BadgeColor
 			if fill == (style.Color{}) {
-				fill = tk.Primary
+				fill = theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Primary })
 			}
 			// The ring-2 background halo, drawn outside the dot.
-			ui.Box().Style(style.Width(b+4), style.Height(b+4), style.Radius(999), style.Background(tk.Background), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(-2), style.Bottom(-2)).Children(func() {
-				ui.Box().Style(style.Width(b), style.Height(b), style.Radius(999), style.Background(fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Box().Style(
+				style.Width(b+4),
+				style.Height(b+4),
+				style.Radius(999),
+				style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+				style.Align(style.Center),
+				style.Justify(style.Center),
+				style.Position(style.Absolute),
+				style.Right(-2),
+				style.Bottom(-2),
+			).Children(func() {
+				ui.Box().Style(
+					style.Width(b),
+					style.Height(b),
+					style.Radius(999),
+					style.Background(fill),
+					style.Align(style.Center),
+					style.Justify(style.Center),
+				).Children(func() {
 					if p.BadgeIcon != nil && p.Size != Small {
-						ui.Icon(p.BadgeIcon).Style(style.FontSize(8), style.TextColor(tk.PrimaryForeground))
+						ui.Icon(p.BadgeIcon).Style(
+							style.FontSize(8),
+							style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.PrimaryForeground })),
+						)
 					}
 				})
 			})
@@ -119,22 +161,42 @@ type CountProps struct {
 // GroupCount draws the trailing count circle of a group, ringed like its
 // members, as AvatarGroupCount.
 func GroupCount(p CountProps) ui.Element {
-	tk := theme.TokensOf()
 	box := boxOf(p.Size)
-	e := ui.Box().Style(style.Width(box+4), style.Height(box+4), style.Radius(999), style.Background(tk.Background), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
+	e := ui.Box().Style(
+		style.Width(box+4),
+		style.Height(box+4),
+		style.Radius(999),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.NoShrink(true),
+	)
 	e.Children(func() {
-		ui.Box().Style(style.Width(box), style.Height(box), style.Radius(999), style.Background(tk.Muted), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		ui.Box().Style(
+			style.Width(box),
+			style.Height(box),
+			style.Radius(999),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })),
+			style.Align(style.Center),
+			style.Justify(style.Center),
+		).Children(func() {
 			if p.Icon != nil {
 				glyph := float32(16)
 				switch p.Size {
 				case Small:
 					glyph = 12
-				case Large:
+				case Large, ExtraLarge:
 					glyph = 20
 				}
-				ui.Icon(p.Icon).Style(style.FontSize(glyph), style.TextColor(tk.MutedForeground))
+				ui.Icon(p.Icon).Style(
+					style.FontSize(glyph),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+				)
 			} else {
-				ui.Text(p.Text).Style(style.FontSize(14), style.TextColor(tk.MutedForeground))
+				ui.Text(p.Text).Style(
+					style.FontSize(14),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+				)
 			}
 		})
 	})

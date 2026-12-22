@@ -1,5 +1,5 @@
 // Package components re-exports every shadcn-mygo component from one import:
-// components.Button("Save", components.ButtonProps{}).
+// components.Button(c, "Save", components.ButtonProps{}).
 //
 // Component entry points are functions, so they are re-exported as aliases to
 // the package functions; Props and option types are type aliases. Symbols
@@ -171,9 +171,10 @@ type (
 )
 
 const (
-	AvatarDefault = avatar.Default
-	AvatarSmall   = avatar.Small
-	AvatarLarge   = avatar.Large
+	AvatarDefault    = avatar.Default
+	AvatarSmall      = avatar.Small
+	AvatarLarge      = avatar.Large
+	AvatarExtraLarge = avatar.ExtraLarge
 )
 
 // Badge
@@ -283,10 +284,7 @@ const (
 )
 
 // Calendar
-var (
-	Calendar                 = calendar.Calendar
-	NewCalendarDropdownState = calendar.NewDropdownState
-)
+var Calendar = calendar.Calendar
 
 type CalendarProps = calendar.Props
 
@@ -386,25 +384,31 @@ type CollapsibleParts = collapsible.Parts
 // Combobox
 var (
 	Combobox         = combobox.Combobox
+	ComboboxMultiple = combobox.Multiple
 	NewComboboxState = combobox.NewState
 )
 
 type (
 	ComboboxProps = combobox.Props
 	ComboboxState = combobox.State
+	ComboboxGroup = combobox.Group
 )
 
 // Command
 var (
-	Command         = command.Command
-	NewCommandState = command.NewState
-	CommandGroup    = command.Group
-	CommandItem     = command.Item
+	Command          = command.Command
+	NewCommandState  = command.NewState
+	CommandDialog    = command.Dialog
+	CommandGroup     = command.Group
+	CommandItem      = command.Item
+	CommandEmpty     = command.Empty
+	CommandSeparator = command.Separator
 )
 
 type (
-	CommandProps = command.Props
-	CommandState = command.State
+	CommandProps     = command.Props
+	CommandState     = command.State
+	CommandItemProps = command.ItemProps
 )
 
 // Context Menu
@@ -416,9 +420,28 @@ var (
 	ContextMenuLabel     = contextmenu.Label
 )
 
+// ContextMenuCheckItem draws a checkable context menu item.
+func ContextMenuCheckItem[V ui.BoolValue](label string, checked V) ui.Element {
+	return contextmenu.CheckItem(label, checked)
+}
+
+// ContextMenuRadioItem draws a radio context menu item.
+func ContextMenuRadioItem[V ui.BoolValue](label string, selected V) ui.Element {
+	return contextmenu.RadioItem(label, selected)
+}
+
 type (
 	ContextMenuProps     = contextmenu.Props
 	ContextMenuItemProps = contextmenu.ItemProps
+	ContextMenuSide      = contextmenu.Side
+)
+
+const (
+	ContextMenuSidePointer = contextmenu.SidePointer
+	ContextMenuSideTop     = contextmenu.SideTop
+	ContextMenuSideRight   = contextmenu.SideRight
+	ContextMenuSideBottom  = contextmenu.SideBottom
+	ContextMenuSideLeft    = contextmenu.SideLeft
 )
 
 // Data Table
@@ -456,36 +479,104 @@ const (
 
 // Dropdown Menu
 var (
-	DropdownMenu          = dropdownmenu.Menu
-	DropdownMenuItem      = dropdownmenu.Item
-	DropdownMenuSubMenu   = dropdownmenu.SubMenu
-	DropdownMenuSeparator = dropdownmenu.Separator
-	DropdownMenuLabel     = dropdownmenu.Label
+	DropdownMenu            = dropdownmenu.Menu
+	DropdownMenuItem        = dropdownmenu.Item
+	DropdownMenuSubMenu     = dropdownmenu.SubMenu
+	DropdownMenuSubMenuWith = dropdownmenu.SubMenuWith
+	DropdownMenuSeparator   = dropdownmenu.Separator
+	DropdownMenuLabel       = dropdownmenu.Label
 )
 
+// DropdownMenuCheckItem draws a checkable dropdown menu item.
+func DropdownMenuCheckItem[V ui.BoolValue](label string, checked V) ui.Element {
+	return dropdownmenu.CheckItem(label, checked)
+}
+
+// DropdownMenuCheckItemWith draws a checkable dropdown menu item with props.
+func DropdownMenuCheckItemWith[V ui.BoolValue](label string, checked V, p DropdownMenuItemProps) ui.Element {
+	return dropdownmenu.CheckItemWith(label, checked, p)
+}
+
+// DropdownMenuRadioItem draws a radio dropdown menu item.
+func DropdownMenuRadioItem[V ui.BoolValue](label string, selected V, p DropdownMenuItemProps) ui.Element {
+	return dropdownmenu.RadioItem(label, selected, p)
+}
+
 type (
-	DropdownMenuProps     = dropdownmenu.Props
-	DropdownMenuItemProps = dropdownmenu.ItemProps
+	DropdownMenuProps        = dropdownmenu.Props
+	DropdownMenuItemProps    = dropdownmenu.ItemProps
+	DropdownMenuSubMenuProps = dropdownmenu.SubMenuProps
 )
 
 // Empty
-var Empty = empty.Empty
+var (
+	Empty            = empty.Empty
+	EmptyRoot        = empty.Root
+	EmptyHeader      = empty.Header
+	EmptyMedia       = empty.Media
+	EmptyTitle       = empty.Title
+	EmptyDescription = empty.Description
+	EmptyContent     = empty.Content
+)
 
-type EmptyProps = empty.Props
+type (
+	EmptyProps        = empty.Props
+	EmptyMediaVariant = empty.MediaVariant
+)
+
+const (
+	EmptyMediaDefault = empty.MediaDefault
+	EmptyMediaIcon    = empty.MediaIcon
+)
 
 // Field
 var (
-	Field      = field.Field
-	FieldGroup = field.Group
-	FieldSet   = field.Set
+	Field            = field.Field
+	FieldRoot        = field.Root
+	FieldContent     = field.Content
+	FieldLabel       = field.Label
+	FieldTitle       = field.Title
+	FieldDescription = field.Description
+	FieldError       = field.Error
+	FieldLegend      = field.Legend
+	FieldSeparator   = field.Separator
+	FieldGroup       = field.Group
+	FieldSet         = field.Set
+	FieldSetWith     = field.SetWith
+	FieldResponsive  = field.Responsive
 )
 
-type FieldProps = field.Props
+type (
+	FieldProps       = field.Props
+	FieldSetProps    = field.SetProps
+	FieldOrientation = field.Orientation
+)
+
+const (
+	FieldVertical   = field.Vertical
+	FieldHorizontal = field.Horizontal
+)
 
 // Hover Card
 var HoverCard = hovercard.Card
 
-type HoverCardProps = hovercard.Props
+type (
+	HoverCardProps = hovercard.Props
+	HoverCardSide  = hovercard.Side
+	HoverCardAlign = hovercard.Align
+)
+
+const (
+	HoverCardSideBottom      = hovercard.SideBottom
+	HoverCardSideTop         = hovercard.SideTop
+	HoverCardSideLeft        = hovercard.SideLeft
+	HoverCardSideRight       = hovercard.SideRight
+	HoverCardSideInlineStart = hovercard.SideInlineStart
+	HoverCardSideInlineEnd   = hovercard.SideInlineEnd
+	HoverCardAlignCenter     = hovercard.AlignCenter
+	HoverCardAlignStart      = hovercard.AlignStart
+	HoverCardAlignEnd        = hovercard.AlignEnd
+)
 
 // Input
 var Input = input.Input
@@ -513,7 +604,9 @@ type InputOTPProps = inputotp.Props
 // Item
 var (
 	Item            = item.Item
+	ItemGroup       = item.Group
 	ItemMedia       = item.Media
+	ItemMediaWith   = item.MediaWith
 	ItemContent     = item.Content
 	ItemTitle       = item.Title
 	ItemDescription = item.Description
@@ -524,10 +617,12 @@ var (
 )
 
 type (
-	ItemProps   = item.Props
-	ItemVariant = item.Variant
-	ItemGroup   = item.Group
-	ItemSize    = item.Size
+	ItemProps        = item.Props
+	ItemVariant      = item.Variant
+	ItemLayout       = item.Layout
+	ItemSize         = item.Size
+	ItemMediaProps   = item.MediaProps
+	ItemMediaVariant = item.MediaVariant
 )
 
 const (
@@ -541,13 +636,20 @@ const (
 	ItemSizeDefault = item.SizeDefault
 	ItemSizeSM      = item.SizeSM
 	ItemSizeXS      = item.SizeXS
+
+	ItemMediaDefault = item.MediaDefault
+	ItemMediaIcon    = item.MediaIcon
+	ItemMediaImage   = item.MediaImage
 )
 
 // Kbd
 var (
 	Kbd      = kbd.Kbd
+	KbdWith  = kbd.KbdWith
 	KbdGroup = kbd.Group
 )
+
+type KbdProps = kbd.Props
 
 // Label
 var (
@@ -559,12 +661,18 @@ type LabelProps = label.Props
 
 // Marker
 var (
-	Marker        = marker.Marker
-	MarkerIcon    = marker.Icon
-	MarkerContent = marker.Content
+	Marker            = marker.Marker
+	MarkerWith        = marker.With
+	MarkerIcon        = marker.Icon
+	MarkerContent     = marker.Content
+	MarkerContentWith = marker.ContentWith
 )
 
-type MarkerVariant = marker.Variant
+type (
+	MarkerVariant      = marker.Variant
+	MarkerProps        = marker.Props
+	MarkerContentProps = marker.ContentProps
+)
 
 const (
 	MarkerDefault   = marker.Default
@@ -575,11 +683,22 @@ const (
 // Menubar
 var (
 	Menubar          = menubar.Bar
+	MenubarWidth     = menubar.BarWidth
 	MenubarItem      = menubar.Item
 	MenubarSubMenu   = menubar.SubMenu
 	MenubarSeparator = menubar.Separator
 	MenubarLabel     = menubar.Label
 )
+
+// MenubarCheckItem draws a checkable menubar item.
+func MenubarCheckItem[V ui.BoolValue](label string, checked V) ui.Element {
+	return menubar.CheckItem(label, checked)
+}
+
+// MenubarRadioItem draws a radio menubar item.
+func MenubarRadioItem[V ui.BoolValue](label string, selected V, p MenubarItemProps) ui.Element {
+	return menubar.RadioItem(label, selected, p)
+}
 
 type (
 	MenubarMenu      = menubar.Menu
@@ -631,6 +750,7 @@ var Popover = popover.Popover
 type PopoverProps = popover.Props
 
 // Progress
+// Progress draws a progress bar.
 func Progress[V ui.FloatValue](value V) ui.Element {
 	return progress.Progress(value)
 }
@@ -648,8 +768,10 @@ type (
 
 // Radio Group
 var (
-	RadioGroup     = radiogroup.Group
-	RadioGroupItem = radiogroup.Item
+	RadioGroup                    = radiogroup.Group
+	RadioGroupItem                = radiogroup.Item
+	RadioGroupItemWithLabelWeight = radiogroup.ItemWithLabelWeight
+	RadioGroupControl             = radiogroup.Control
 )
 
 type RadioGroupProps = radiogroup.Props
@@ -686,6 +808,25 @@ type SeparatorOrientation = separator.Orientation
 const (
 	SeparatorHorizontal = separator.Horizontal
 	SeparatorVertical   = separator.Vertical
+)
+
+// Drawer
+var (
+	Drawer       = drawer.Drawer
+	DrawerHeader = drawer.Header
+	DrawerFooter = drawer.Footer
+)
+
+type (
+	DrawerProps          = drawer.Props
+	DrawerSwipeDirection = drawer.SwipeDirection
+)
+
+const (
+	DrawerDown  = drawer.Down
+	DrawerUp    = drawer.Up
+	DrawerLeft  = drawer.Left
+	DrawerRight = drawer.Right
 )
 
 // Sheet
@@ -816,7 +957,10 @@ const (
 )
 
 // Tooltip
-var Tooltip = tooltip.Tooltip
+var (
+	Tooltip     = tooltip.Tooltip
+	TooltipWith = tooltip.TooltipWith
+)
 
 // Trace
 var (
@@ -849,37 +993,6 @@ var (
 	Muted      = typography.Muted
 	InlineCode = typography.InlineCode
 	Blockquote = typography.Blockquote
-)
-
-func ContextMenuCheckItem[V ui.BoolValue](label string, checked V) ui.Element {
-	return contextmenu.CheckItem(label, checked)
-}
-
-func DropdownMenuCheckItem[V ui.BoolValue](label string, checked V) ui.Element {
-	return dropdownmenu.CheckItem(label, checked)
-}
-
-func MenubarCheckItem[V ui.BoolValue](label string, checked V) ui.Element {
-	return menubar.CheckItem(label, checked)
-}
-
-// Drawer
-var (
-	Drawer       = drawer.Drawer
-	DrawerHeader = drawer.Header
-	DrawerFooter = drawer.Footer
-)
-
-type (
-	DrawerProps = drawer.Props
-	DrawerSide  = drawer.Side
-)
-
-const (
-	DrawerBottom = drawer.Bottom
-	DrawerTop    = drawer.Top
-	DrawerLeft   = drawer.Left
-	DrawerRight  = drawer.Right
 )
 
 // Scroll Fade

@@ -6,8 +6,9 @@ package inputotp
 import (
 	"strings"
 	"time"
+	"unicode/utf16"
 
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -19,6 +20,14 @@ type Props struct {
 	// Separator draws a dash after this many cells, splitting them into two
 	// groups; 0 draws none.
 	Separator int
+	// Separators draws a dash after each listed cell count, splitting the
+	// cells into more groups, as several InputOTPSeparator; it overrides
+	// Separator.
+	Separators []int
+	// CellWidth and CellHeight size each cell; 0 uses 36×36.
+	CellWidth, CellHeight float32
+	// FontSize sizes the digits; 0 uses 14.
+	FontSize float32
 	// Disabled fades the cells to 50% and stops the input responding.
 	Disabled bool
 	// Invalid borders the cells with the destructive color, as aria-invalid.
@@ -28,6 +37,29 @@ type Props struct {
 	Filter func(rune) bool
 	// Title names the input for assistive technology; "" uses "One-time code".
 	Title string
+}
+
+// separators selects the separator positions, with Separators taking precedence.
+func (p Props) separators() []int {
+	if len(p.Separators) > 0 {
+		return p.Separators
+	}
+	if p.Separator > 0 {
+		return []int{p.Separator}
+	}
+	return nil
+}
+
+func (p Props) hasSep(seps []int, i int) bool {
+	if i <= 0 {
+		return false
+	}
+	for _, s := range seps {
+		if s == i {
+			return true
+		}
+	}
+	return false
 }
 
 // Digits accepts 0-9 only, as the digits pattern of the docs' demo.
@@ -58,93 +90,163 @@ func Input(value *ui.Signal[string], p Props) ui.Element {
 		title = "One-time code"
 	}
 
+	rowAttrs := []style.Attr{
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Gap(0),
+		style.NoShrink(true),
+	}
+	if p.Disabled {
+		rowAttrs = append(rowAttrs, style.Opacity(0.5))
+	}
+	e := ui.Row().Style(rowAttrs...).Label(title)
+
 	// Drop what the filter refuses, as the pattern of input-otp does.
 	if p.Filter != nil {
-		ui.Watch(value.Get, func(v, _ string) {
+		ui.Watch(value.Get, func(cur, _ string) {
 			clean := strings.Map(func(r rune) rune {
 				if p.Filter(r) {
 					return r
 				}
 				return -1
-			}, v)
-			if clean != v {
+			}, cur)
+			if clean != cur {
 				value.Set(clean)
 			}
 		})
 	}
 
-	attrs := []s.Attr{s.Align(s.Center), s.Justify(s.Center), s.Gap(0), s.NoShrink(true)}
-	if p.Disabled {
-		attrs = append(attrs, s.Opacity(0.5))
-	}
-	e := ui.Row().Style(attrs...).Label(title)
-
-	focused := ui.NewSignal(false)
-	caret := ui.NewSignal(0)
+	focusedSig := ui.NewSignal(false)
+	caretSig := ui.NewSignal(0)
 
 	// The hidden input covers the cells and takes every press, so a click on
 	// any cell focuses the code; its own text draws nowhere (opacity 0).
 	e.Children(func() {
-		ti := ui.TextInputBase(value).MaxLength(n)
+		in := ui.TextInputBase(value).MaxLength(n)
+		in.Label(title).Style(
+			style.Position(style.Absolute),
+			style.Left(0),
+			style.Top(0),
+			style.Right(0),
+			style.Bottom(0),
+			style.Opacity(0),
+		)
 		updateCaret := func() {
-			v := value.Peek()
-			at, _ := ti.TextSelection()
-			if at > len(v) {
-				at = len(v)
+			_, end := in.TextSelection()
+			if end > n-1 {
+				end = n - 1
 			}
-			c := len([]rune(v[:at]))
-			if c > n-1 {
-				c = n - 1
+			if end < 0 {
+				end = 0
 			}
-			caret.Set(c)
+			caretSig.Set(end)
 		}
-		ti.OnChange(updateCaret)
-		in := ti.Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(0)).Label(title)
-		if p.Disabled {
-			in.Disabled(true)
-		}
-		in.OnFocus(func(inFocus bool) {
-			focused.Set(!p.Disabled && inFocus)
-			if inFocus {
+		in.OnFocus(func(f bool) {
+			focusedSig.Set(!p.Disabled && f)
+			if f {
 				updateCaret()
 			}
 		})
-		in.OnKey(func(ev ui.KeyEvent) bool {
+		in.OnChange(func() {
 			updateCaret()
-			return false
 		})
-
-		blink := ui.Keyframes(blinkFrames, blinkOptions)
+		if p.Filter != nil {
+			in.OnPaste(func(text string) bool {
+				filtered := strings.Map(func(r rune) rune {
+					if p.Filter(r) {
+						return r
+					}
+					return -1
+				}, text)
+				start, end := in.TextSelection()
+				runes := []rune(value.Peek())
+				start, end = min(start, len(runes)), min(end, len(runes))
+				remaining := n - len(utf16.Encode(runes[:start])) - len(utf16.Encode(runes[end:]))
+				var insert strings.Builder
+				for _, r := range filtered {
+					size := 1
+					if r > 0xffff {
+						size = 2
+					}
+					if remaining < size {
+						break
+					}
+					insert.WriteRune(r)
+					remaining -= size
+				}
+				if insert.Len() > 0 {
+					in.ReplaceText(start, end, insert.String())
+					updateCaret()
+				}
+				return true
+			})
+		}
+		if p.Disabled {
+			in.Disabled(true)
+		}
+		seps := p.separators()
 		for i := 0; i < n; i++ {
-			if p.Separator > 0 && i == p.Separator {
+			if p.hasSep(seps, i) {
 				ui.Icon(dash).Style(
-					s.FontSize(16),
-					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
-					s.Margin(0, 8, 0, 8),
+					style.FontSize(16),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+					style.Margin(0, 8, 0, 8),
 				)
 			}
-			drawSlot(i, value, n, caret, focused, p, blink)
+			drawSlot(i, value, n, caretSig, focusedSig, p, seps)
 		}
 	})
 	return e
 }
 
-func drawSlot(i int, value *ui.Signal[string], n int, caret *ui.Signal[int], focused *ui.Signal[bool], p Props, blink *ui.Animated) {
-	first := i == 0 || i == p.Separator
-	last := i == n-1 || (p.Separator > 0 && i == p.Separator-1)
-	isActive := func() bool { return focused.Get() && caret.Get() == i }
+func drawSlot(i int, value *ui.Signal[string], n int, caretSig *ui.Signal[int], focusedSig *ui.Signal[bool], p Props, seps []int) {
+	c := ui.Current()
+	first := i == 0 || p.hasSep(seps, i)
+	last := i == n-1 || p.hasSep(seps, i+1)
+	if ui.Untrack(c.Direction) == ui.RightToLeft {
+		first, last = last, first
+	}
+	cw, ch := p.CellWidth, p.CellHeight
+	if cw <= 0 {
+		cw = 36
+	}
+	if ch <= 0 {
+		ch = 36
+	}
+	fs := p.FontSize
+	if fs <= 0 {
+		fs = 14
+	}
+	isActive := func() bool {
+		if !focusedSig.Get() {
+			return false
+		}
+		caret := caretSig.Get()
+		runes := []rune(value.Get())
+		if caret == 0 && len(runes) > 0 && len(runes) < n {
+			caret = len(runes)
+		}
+		if caret > n-1 {
+			caret = n - 1
+		}
+		return i == caret
+	}
 
-	attrs := []s.Attr{
-		s.Width(36), s.Height(36), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-		s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
+	attrs := []style.Attr{
+		style.Width(cw),
+		style.Height(ch),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.NoShrink(true),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
 			if t.Dark {
 				return theme.Over(t.Background, t.Input.Alpha(0.3))
 			}
 			return t.Background
 		})),
-		s.BorderColor(func() s.Color {
+		style.Dynamic(func() style.Attr {
 			active := isActive()
-			return theme.Adaptive(func(t *theme.Tokens) s.Color {
+			border := theme.Adaptive(func(t *theme.Tokens) style.Color {
 				if p.Invalid {
 					return t.Destructive
 				}
@@ -153,50 +255,39 @@ func drawSlot(i int, value *ui.Signal[string], n int, caret *ui.Signal[int], foc
 				}
 				return t.Input
 			})
-		}),
-		s.BorderWidth(1, 1, 1, 1),
-		s.Dynamic(func() s.Attr {
-			if first || isActive() {
-				return s.BorderWidth(1, 1, 1, 1)
+			var list []style.Attr
+			if first || active {
+				list = append(list, style.BorderWidth(1), style.BorderColor(border))
+			} else {
+				list = append(list, style.BorderWidth(1, 1, 1, 0), style.BorderColor(border))
 			}
-			return s.BorderWidth(1, 1, 1, 0)
-		}),
-		s.ZIndex(func() int {
-			if isActive() {
-				return 10
-			}
-			return 0
-		}),
-		s.Shadow(func() []s.BoxShadow {
-			if !isActive() {
-				return nil
-			}
-			ring := theme.Adaptive(func(t *theme.Tokens) s.Color {
-				if p.Invalid {
-					if t.Dark {
-						return t.Destructive.Alpha(0.4)
+			if active {
+				ring := theme.Adaptive(func(t *theme.Tokens) style.Color {
+					if p.Invalid {
+						if t.Dark {
+							return t.Destructive.Alpha(0.4)
+						}
+						return t.Destructive.Alpha(0.2)
 					}
-					return t.Destructive.Alpha(0.2)
-				}
-				return t.Ring.Alpha(0.5)
-			})
-			return []s.BoxShadow{{X: 0, Y: 0, Blur: 0, Spread: 3, Color: ring}}
+					return t.Ring.Alpha(0.5)
+				})
+				list = append(list, style.ZIndex(10), style.Shadow(style.BoxShadow{Spread: 3, Color: ring}))
+			}
+			return style.Of(list...)
 		}),
 	}
 	switch {
 	case first && last:
-		attrs = append(attrs, s.Radius(6))
+		attrs = append(attrs, style.Radius(6))
 	case first:
-		attrs = append(attrs, s.Radius(6, 0, 0, 6))
+		attrs = append(attrs, style.Radius(6, 0, 0, 6))
 	case last:
-		attrs = append(attrs, s.Radius(0, 6, 6, 0))
+		attrs = append(attrs, style.Radius(0, 6, 6, 0))
 	}
 
 	e := ui.Box().Style(attrs...)
 	e.Children(func() {
-		ui.Show(func() bool {
-			return i < len([]rune(value.Get()))
-		}, func() {
+		ui.Show(func() bool { return i < len([]rune(value.Get())) }, func() {
 			ui.Text(func() string {
 				chars := []rune(value.Get())
 				if i < len(chars) {
@@ -204,17 +295,19 @@ func drawSlot(i int, value *ui.Signal[string], n int, caret *ui.Signal[int], foc
 				}
 				return ""
 			}).Style(
-				s.SingleLine(true), s.FontSize(14),
-				s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+				style.SingleLine(true),
+				style.FontSize(fs),
+				style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
 			)
-		}, func() {
-			ui.Show(isActive, func() {
-				ui.Box().Style(
-					s.Width(1), s.Height(16),
-					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
-					ui.LiveOpacity(blink),
-				)
-			})
+		})
+		ui.Show(func() bool { return i >= len([]rune(value.Get())) && isActive() }, func() {
+			blink := ui.Keyframes(blinkFrames, blinkOptions)
+			ui.Box().Style(
+				style.Width(1),
+				style.Height(16),
+				style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+				style.Opacity(blink.Get),
+			)
 		})
 	})
 }

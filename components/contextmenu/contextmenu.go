@@ -9,20 +9,46 @@ import (
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
+// Side places the panel on that side of the pointer, as ContextMenuContent's
+// side prop: the anchor stays where the right-click landed.
+type Side int
+
+const (
+	// SidePointer opens below-right of the pointer, as a web contextmenu event.
+	SidePointer Side = iota
+	SideTop
+	SideRight
+	SideBottom
+	SideLeft
+)
+
 // Props configures the menu.
 type Props struct {
 	// Width sets the panel width; 0 fits the content, at least 128.
 	Width float32
+	// Side places a panel corner at the pointer. Top and bottom extend
+	// rightward, left and right downward. Each axis flips if needed.
+	Side Side
+}
+
+func (sd Side) placement() ui.Placement {
+	switch sd {
+	case SideTop:
+		return ui.Placement{Side: ui.SideTop, Align: s.Start, EdgeMargin: 8}
+	case SideLeft:
+		return ui.Placement{Side: ui.SideLeft, Align: s.Start, EdgeMargin: 8}
+	case SideRight:
+		return ui.Placement{Side: ui.SideRight, Align: s.Start, EdgeMargin: 8}
+	default:
+		return ui.Placement{Side: ui.SideBottom, Align: s.Start, EdgeMargin: 8}
+	}
 }
 
 // Area opens a menu at the pointer on a right-click over target, moving it
-// there while it is already open. Build the items with Item, CheckItem, Label
-// and Separator inside content.
-func CheckItem[V ui.BoolValue](label string, checked V) ui.Element {
-	return dropdownmenu.CheckItem(label, checked)
-}
-
+// there while it is already open. Build the items with Item, CheckItem,
+// RadioItem, Label and Separator inside content.
 func Area(target ui.Element, open *ui.Signal[bool], p Props, content func()) {
+	c := ui.Current()
 	tk := theme.TokensOf()
 	spot := ui.NewSignal(ui.Point{})
 
@@ -39,14 +65,18 @@ func Area(target ui.Element, open *ui.Signal[bool], p Props, content func()) {
 			s.Position(s.Absolute),
 			s.Left(func() s.Length { return s.Px(spot.Get().X) }),
 			s.Top(func() s.Length { return s.Px(spot.Get().Y) }),
-			s.Width(1), s.Height(1),
+			s.Width(1),
+			s.Height(1),
 		)
 	})
 
+	winSize := c.Size()
+	scroll := ui.NewScrollState()
 	ui.PopoverBase(anchor, open, func(panel ui.Element) {
 		attrs := []s.Attr{
-			s.Gap(2), s.Padding(4), s.Radius(tk.Radius),
-			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+			s.Padding(4),
+			s.Radius(tk.Radius),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 			s.FontSize(14),
 			s.BorderWidth(1),
@@ -58,14 +88,31 @@ func Area(target ui.Element, open *ui.Signal[bool], p Props, content func()) {
 		} else {
 			attrs = append(attrs, s.MinWidth(128))
 		}
-		panel.Style(attrs...).Children(content)
-	})
+		panel.Style(attrs...).Children(func() {
+			ui.ScrollView().Style(
+				s.MaxHeight(func() s.Length { return s.Px(max(96, winSize.Get().Height-26)) }),
+				s.Width(s.Fill),
+				s.NoShrink(true),
+			).Scrollbars(false).TrackScroll(scroll).Children(func() {
+				ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(content)
+			})
+		})
+	}, p.Side.placement())
+}
+
+// CheckItem draws a toggle with a trailing checkmark when selected.
+func CheckItem[V ui.BoolValue](label string, checked V) ui.Element {
+	return dropdownmenu.CheckItem(label, checked)
+}
+
+// RadioItem draws an exclusive choice with a trailing checkmark when selected.
+func RadioItem[V ui.BoolValue](label string, selected V) ui.Element {
+	return dropdownmenu.RadioItem(label, selected, dropdownmenu.ItemProps{})
 }
 
 // Re-export the item builders so a page imports one package.
 var (
-	Item = dropdownmenu.Item
-
+	Item      = dropdownmenu.Item
 	SubMenu   = dropdownmenu.SubMenu
 	Separator = dropdownmenu.Separator
 	Label     = dropdownmenu.Label
