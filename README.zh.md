@@ -171,7 +171,7 @@ ui.Column(c).Fill().Background(tk.Background).Children(func() {
 
 ### 表单与输入
 
-`calendar` · `checkbox` · `combobox` · `datepicker` · `field` · `input` · `inputgroup` · `inputotp` · `label` · `nativeselect` · `radiogroup` · `selectui` · `slider` · `switchui` · `textarea` · `toggle` · `togglegroup`
+`calendar` · `checkbox` · `combobox` · `datepicker` · `field` · `input` · `inputgroup` · `inputotp` · `label` · `radiogroup` · `selectui` · `slider` · `switchui` · `textarea` · `toggle` · `togglegroup`
 
 ### 展示与反馈
 

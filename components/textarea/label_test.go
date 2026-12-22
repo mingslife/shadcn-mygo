@@ -35,3 +35,17 @@ func TestLabelClickFocuses(t *testing.T) {
 		t.Errorf("typing after label click went nowhere: %q", value)
 	}
 }
+
+func TestInvalidAccessibility(t *testing.T) {
+	for _, invalid := range []bool{false, true} {
+		value := ""
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Apply(c)
+			Textarea(c, &value, Props{Invalid: invalid}).Label("Message")
+		}, 320, 200)
+		info, ok := tt.AccessByRole(ui.RoleTextField, "Message")
+		if !ok || info.Invalid != invalid {
+			t.Fatalf("Invalid=%v, accessibility=%+v", invalid, info)
+		}
+	}
+}

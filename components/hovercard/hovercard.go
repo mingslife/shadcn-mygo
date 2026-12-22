@@ -10,10 +10,37 @@ import (
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
+// Side is the preferred placement of the card relative to its trigger.
+type Side int
+
+const (
+	SideBottom Side = iota
+	SideTop
+	SideLeft
+	SideRight
+	SideInlineStart
+	SideInlineEnd
+)
+
+// Align controls the panel's alignment along its trigger.
+type Align int
+
+const (
+	AlignCenter Align = iota
+	AlignStart
+	AlignEnd
+)
+
 // Props configures the panel.
 type Props struct {
 	// Width sets the panel width; 0 uses 256 (shadcn's w-64).
 	Width float32
+	// Side and Align choose a preferred placement; the panel flips to fit.
+	Side  Side
+	Align Align
+	// Delay is the time the pointer must stay on the trigger before opening.
+	// Zero opens immediately.
+	Delay time.Duration
 	// CloseDelay is how long the card waits after the pointer leaves it before
 	// going, so that crossing the gap between the trigger and the card keeps
 	// it; 0 uses 300 ms, as shadcn's hover card does.
@@ -34,11 +61,10 @@ const defaultCloseDelay = 300 * time.Millisecond
 // life is when the pointer left a card, which its close delay counts from,
 // and when the card closed, while its fade-out still plays.
 type life struct {
-	left time.Time
-	gone time.Time
+	entered time.Time
+	left    time.Time
+	gone    time.Time
 }
-
-var lives = map[*bool]*life{}
 
 // Card shows a panel over trigger while *open. It opens the card as the
 // pointer comes over the trigger, and closes it once the pointer has left both
@@ -50,14 +76,12 @@ func Card(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()
 	if w == 0 {
 		w = 256
 	}
-	l := lives[open]
-	if l == nil {
-		l = &life{}
-		lives[open] = l
-	}
+	l := ui.Local(trigger, "hoverCardLife", func() life { return life{} })
 
 	var panel ui.Element
 	el := ui.PopoverBase(c, trigger, open, func(pan ui.Element) {
+		at, self := anchors(p.Side, p.Align, c.Direction())
+		pan.AttachTo(trigger, at, self).Margin(4)
 		pan.Width(w).Gap(10).Padding(10).Radius(tk.Radius).
 			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
 			Border(1, tk.Foreground.Alpha(0.1)).
@@ -76,12 +100,19 @@ func Card(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()
 	case trigger.Hovered() || panel.Hovered():
 		l.left, l.gone = time.Time{}, time.Time{}
 		if !*open {
-			*open = true
-			// The panel builds on the next frame: ask for it, as this one
-			// finished with the card still shut.
-			c.Invalidate()
+			if l.entered.IsZero() {
+				l.entered = now
+			}
+			if left := p.Delay - now.Sub(l.entered); left > 0 {
+				c.After(left)
+			} else {
+				*open = true
+				l.entered = time.Time{}
+				c.Invalidate()
+			}
 		}
 	case *open:
+		l.entered = time.Time{}
 		if l.left.IsZero() {
 			l.left = now
 		}
@@ -105,8 +136,57 @@ func Card(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()
 			c.AnimationFrame()
 		} else {
 			l.gone = time.Time{}
-			delete(lives, open)
 		}
+	default:
+		l.entered = time.Time{}
 	}
 	return el
+}
+
+func anchors(side Side, align Align, direction ui.Direction) (ui.Anchor, ui.Anchor) {
+	if side == SideInlineStart {
+		side = SideLeft
+		if direction == ui.RightToLeft {
+			side = SideRight
+		}
+	} else if side == SideInlineEnd {
+		side = SideRight
+		if direction == ui.RightToLeft {
+			side = SideLeft
+		}
+	}
+	switch side {
+	case SideTop:
+		switch align {
+		case AlignStart:
+			return ui.AnchorTopStart, ui.AnchorBottomStart
+		case AlignEnd:
+			return ui.AnchorTopEnd, ui.AnchorBottomEnd
+		}
+		return ui.AnchorTop, ui.AnchorBottom
+	case SideLeft:
+		switch align {
+		case AlignStart:
+			return ui.AnchorTopLeft, ui.AnchorTopRight
+		case AlignEnd:
+			return ui.AnchorBottomLeft, ui.AnchorBottomRight
+		}
+		return ui.AnchorLeft, ui.AnchorRight
+	case SideRight:
+		switch align {
+		case AlignStart:
+			return ui.AnchorTopRight, ui.AnchorTopLeft
+		case AlignEnd:
+			return ui.AnchorBottomRight, ui.AnchorBottomLeft
+		}
+		return ui.AnchorRight, ui.AnchorLeft
+	default:
+		switch align {
+		case AlignStart:
+			return ui.AnchorBottomStart, ui.AnchorTopStart
+		case AlignEnd:
+			return ui.AnchorBottomEnd, ui.AnchorTopEnd
+		}
+		return ui.AnchorBottom, ui.AnchorTop
+	}
 }

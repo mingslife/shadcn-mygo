@@ -117,3 +117,69 @@ func TestBackdropCloses(t *testing.T) {
 		t.Error("a press on the backdrop did not close the dialog")
 	}
 }
+
+func TestClickInsideBlankPanelDoesNotDismiss(t *testing.T) {
+	tt, open := newHarness(t)
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * modal.Duration)
+	panel, ok := tt.AccessByRole(ui.RoleDialog, "Edit profile")
+	if !ok {
+		t.Fatal("dialog not found")
+	}
+	r := panel.Bounds
+	tt.ClickAt(r.X+8, r.Y+r.H-8)
+	if !*open {
+		t.Fatal("clicking blank space inside the dialog closed it")
+	}
+}
+
+func TestCloseButton(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dir  ui.Direction
+		hide bool
+	}{
+		{"right", ui.LeftToRight, false},
+		{"left", ui.RightToLeft, false},
+		{"hidden", ui.LeftToRight, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := true
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Apply(c)
+				ui.Column(c).Direction(tc.dir).Children(func() {
+					Dialog(c, &open, Props{Title: "Title", HideClose: tc.hide}, func() {
+						Header(c, "Title", "Description")
+					})
+				})
+			}, 340, 320)
+			tt.Advance(2 * modal.Duration)
+			panel, ok := tt.AccessByRole(ui.RoleDialog, "Title")
+			if !ok || panel.Bounds.W != 308 {
+				t.Fatalf("expected 16px viewport insets, got %v", panel.Bounds)
+			}
+			button, ok := tt.AccessByRole(ui.RoleButton, "Close")
+			if ok == tc.hide {
+				t.Fatalf("close button present: %v", ok)
+			}
+			if tc.hide {
+				tt.Key(0, ui.KeyEscape)
+			} else {
+				b, p := button.Bounds, panel.Bounds
+				inset := p.X + p.W - (b.X + b.W)
+				if tc.dir == ui.RightToLeft {
+					inset = b.X - p.X
+				}
+				if inset < 8 || inset > 9 || b.Y-p.Y < 8 || b.Y-p.Y > 9 {
+					t.Fatalf("wrong corner: button %v, panel %v", b, p)
+				}
+				tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+			}
+			if open {
+				t.Fatal("dialog did not close")
+			}
+		})
+	}
+}

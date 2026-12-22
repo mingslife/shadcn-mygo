@@ -8,15 +8,54 @@ import (
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
+// Props configures the card, as shadcn's size and --card-spacing.
+type Props struct {
+	// Small tightens the spacing to 12 (size="sm"; default 16).
+	Small bool
+	// Spacing overrides the section gap and part inset (--card-spacing),
+	// in DIPs; 0 uses the size's default.
+	Spacing float32
+}
+
+func spacingOf(p Props) float32 {
+	if p.Spacing > 0 {
+		return p.Spacing
+	}
+	if p.Small {
+		return 12
+	}
+	return 16
+}
+
+// spacings is the build-time stack of open cards' --card-spacing: the parts
+// built inside a card's closure read the innermost one, as CSS variables
+// inherit. Pushed around the content closure, so nesting works.
+var spacings []float32
+
+func spacing() float32 {
+	if n := len(spacings); n > 0 {
+		return spacings[n-1]
+	}
+	return 16
+}
+
 // Card opens the card column; build Header/Content/Footer inside content.
 // Clip cuts the children to the card's rounded box, as CSS overflow-hidden,
 // so a flush Footer follows the bottom corners.
 func Card(c *ui.Context, content func()) ui.Element {
+	return With(c, Props{}, content)
+}
+
+// With is Card with Props: a smaller card or custom spacing.
+func With(c *ui.Context, p Props, content func()) ui.Element {
 	tk := theme.TokensOf(c)
-	e := ui.Column(c).Gap(16).PaddingY(16).Radius(tk.Radius+4).Clip().
+	s := spacingOf(p)
+	e := ui.Column(c).Gap(s).PaddingY(s).Radius(tk.Radius+4).Clip().
 		Background(tk.Background).Border(1, tk.Foreground.Alpha(0.1)).
 		TextColor(tk.Foreground).FontSize(14).Shrink(0)
+	spacings = append(spacings, s)
 	e.Children(content)
+	spacings = spacings[:len(spacings)-1]
 	return e
 }
 
@@ -30,9 +69,12 @@ func Header(c *ui.Context, title, description string) ui.Element {
 // link button) placed at the title row's trailing edge, as CardAction.
 func HeaderAction(c *ui.Context, title, description string, action func()) ui.Element {
 	tk := theme.TokensOf(c)
-	e := ui.Column(c).Gap(4).PaddingX(16)
+	s := spacing()
+	e := ui.Column(c).Gap(4).PaddingX(s)
 	e.Children(func() {
-		row := ui.Row(c).Center()
+		// Center across only: the title stays at the leading edge, as shadcn's
+		// CardTitle, even when the row stretches to the card's width.
+		row := ui.Row(c).AlignItems(ui.Center)
 		row.Children(func() {
 			if title != "" {
 				ui.Text(c, title).FontSize(16).FontWeight(500).TextColor(tk.Foreground)
@@ -50,7 +92,15 @@ func HeaderAction(c *ui.Context, title, description string, action func()) ui.El
 
 // Content opens the padded content block.
 func Content(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).PaddingX(16)
+	e := ui.Column(c).PaddingX(spacing())
+	e.Children(content)
+	return e
+}
+
+// ContentEdge is Content without the horizontal inset: edge-to-edge content,
+// as -mx-(--card-spacing) on CardContent.
+func ContentEdge(c *ui.Context, content func()) ui.Element {
+	e := ui.Column(c)
 	e.Children(content)
 	return e
 }
@@ -61,7 +111,8 @@ func Content(c *ui.Context, content func()) ui.Element {
 // WithFooter.
 func Footer(c *ui.Context, content func()) ui.Element {
 	tk := theme.TokensOf(c)
-	e := ui.Row(c).Padding(16).
+	s := spacing()
+	e := ui.Row(c).Padding(s).
 		Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5))).
 		BorderWidth(1, 0, 0, 0).BorderColor(tk.Border)
 	e.Children(content)
@@ -72,7 +123,7 @@ func Footer(c *ui.Context, content func()) ui.Element {
 // bottom padding. The card keeps its full corners and border; Clip cuts
 // the Footer to them.
 func WithFooter(c *ui.Context, e ui.Element) ui.Element {
-	return e.Padding(16, 0, 0, 0)
+	return e.Padding(spacing(), 0, 0, 0)
 }
 
 // FooterCorners rounds a Footer's bottom corners just inside the card's
@@ -82,3 +133,8 @@ func FooterCorners(c *ui.Context, e ui.Element) ui.Element {
 	r := tk.Radius + 3
 	return e.Radius(0, 0, r, r)
 }
+
+// SpacingOf reports the spacing Card would use for p, for callers that
+// style the card element themselves (e.g. dropping the top padding under
+// a flush image).
+func SpacingOf(p Props) float32 { return spacingOf(p) }

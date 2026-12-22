@@ -107,6 +107,53 @@ func TestClickBackdropCloses(t *testing.T) {
 	}
 }
 
+func TestCornerClose(t *testing.T) {
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		Slide(c, &open, Props{Title: "Panel"}, func() {})
+	}, 600, 400)
+	tt.Advance(2 * slideDuration)
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	if open {
+		t.Fatal("corner button did not close the sheet")
+	}
+}
+
+func TestResponsiveWidthAndPhysicalSides(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		width      int
+		side       Side
+		dir        ui.Direction
+		size, x, w float32
+	}{
+		{"small right", 400, Right, ui.LeftToRight, 0, 100, 300},
+		{"below breakpoint", 600, Right, ui.LeftToRight, 0, 150, 450},
+		{"desktop", 800, Right, ui.LeftToRight, 0, 416, 384},
+		{"explicit capped", 400, Left, ui.LeftToRight, 600, 0, 400},
+		{"rtl left", 800, Left, ui.RightToLeft, 0, 0, 384},
+		{"rtl right", 800, Right, ui.RightToLeft, 0, 416, 384},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := true
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Apply(c)
+				ui.Column(c).Direction(tc.dir).Fill().Children(func() {
+					Slide(c, &open, Props{Side: tc.side, Size: tc.size, Title: "Panel"}, func() {})
+				})
+			}, tc.width, 400)
+			tt.Advance(2 * slideDuration)
+			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
+			if !ok || panel.Bounds.X != tc.x || panel.Bounds.W != tc.w {
+				t.Fatalf("unexpected panel bounds: %+v", panel.Bounds)
+			}
+		})
+	}
+}
+
 // The backdrop is frosted: stripes behind the sheet blur into grey, where an
 // unfrosted dim would leave them black and white.
 func TestBackdropFrosted(t *testing.T) {

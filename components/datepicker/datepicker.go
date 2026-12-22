@@ -9,7 +9,6 @@ import (
 	"github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/components/calendar"
 	"github.com/mingslife/shadcn-mygo/components/popover"
-	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 type Props struct {
@@ -24,7 +23,6 @@ var glyph = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" widt
 // Picker shows *date (or placeholder) on an outline button, opening a
 // calendar below while *open; choosing a day sets *date and closes it.
 func Picker(c *ui.Context, date *time.Time, open *bool, p Props) ui.Element {
-	tk := theme.TokensOf(c)
 	label := p.Placeholder
 	if label == "" {
 		label = "Pick a date"
@@ -37,20 +35,22 @@ func Picker(c *ui.Context, date *time.Time, open *bool, p Props) ui.Element {
 		Icon:    glyph,
 		Title:   p.Title,
 	})
-	trigger.Justify(ui.Start).MinWidth(224)
+	trigger.Justify(ui.Start).MinWidth(224).FontWeight(400)
 	if p.Title == "" {
 		trigger.Label(label)
 	}
 
-	// The calendar panel; a change closes the popover. Popover toggles *open*
-	// on the trigger's click, so the picker must not toggle it as well.
-	before := *date
-	popover.Popover(c, trigger, open, popover.Props{}, func() {
-		calendar.Calendar(c, date, calendar.Props{})
-	})
-	if !before.Equal(*date) {
-		*open = false
+	// Browsing months must not change the selection. Start each new
+	// popover at the selected month (or today for an empty picker).
+	month := ui.Local(trigger, "month", func() time.Time { return *date })
+	if !*open {
+		*month = *date
 	}
-	_ = tk
+	popover.Popover(c, trigger, open, popover.Props{Padding: 8}, func() {
+		calendar.Calendar(c, date, calendar.Props{
+			Month: month, Flush: true,
+			OnSelect: func(time.Time) { *open = false },
+		})
+	})
 	return trigger
 }

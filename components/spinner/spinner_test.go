@@ -9,13 +9,14 @@ import (
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// inkCenter finds the centroid of dark pixels (the arc) in the image.
+// inkCenter finds the centroid of the arc's pixels — anything away from the
+// white page and the faint anti-aliasing — in the image.
 func inkCenter(img *image.RGBA) (float32, float32) {
 	var sx, sy, n float32
 	for y := 0; y < img.Bounds().Dy(); y++ {
 		for x := 0; x < img.Bounds().Dx(); x++ {
 			px := img.RGBAAt(x, y)
-			if int(px.R)+int(px.G)+int(px.B) < 300 {
+			if int(px.R)+int(px.G)+int(px.B) < 600 {
 				sx += float32(x)
 				sy += float32(y)
 				n++

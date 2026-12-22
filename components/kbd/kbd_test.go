@@ -14,7 +14,11 @@ func TestCapsAndGroup(t *testing.T) {
 		theme.Apply(c)
 		ui.Column(c).Fill().Padding(20).Children(func() {
 			Kbd(c, "⌘")
-			Group(c, "⇧", "⌘", "P")
+			Group(c, func() {
+				Kbd(c, "⇧")
+				Kbd(c, "⌘")
+				Kbd(c, "P")
+			})
 		})
 	}, 300, 120)
 	r, ok := tt.Find("⌘")
@@ -36,5 +40,26 @@ func TestCapsAndGroup(t *testing.T) {
 	p, _ := tt.Find("P")
 	if p.X <= r.X {
 		t.Errorf("the grouped caps are not to the right of the lone one: %v", p.X)
+	}
+}
+
+// InTooltip swaps the muted fill for a translucent wash of the background and
+// the background color as text, so the cap reads on the tooltip's surface.
+func TestInTooltip(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			KbdWith(c, "S", Props{InTooltip: true})
+		})
+	}, 300, 120)
+	r, ok := tt.Find("S")
+	if !ok {
+		t.Fatal("the cap is not drawn")
+	}
+	img := tt.Image()
+	// The label takes the background color (white in light), not muted gray.
+	at := img.RGBAAt(int(r.X+1), int(r.Y+r.H/2))
+	if at.R < 200 || at.G < 200 || at.B < 200 {
+		t.Errorf("the tooltip cap's text is not the background color: %+v", at)
 	}
 }

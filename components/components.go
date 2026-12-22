@@ -33,6 +33,7 @@ import (
 	"github.com/mingslife/shadcn-mygo/components/datepicker"
 	"github.com/mingslife/shadcn-mygo/components/dialog"
 	"github.com/mingslife/shadcn-mygo/components/direction"
+	"github.com/mingslife/shadcn-mygo/components/drawer"
 	"github.com/mingslife/shadcn-mygo/components/dropdownmenu"
 	"github.com/mingslife/shadcn-mygo/components/empty"
 	"github.com/mingslife/shadcn-mygo/components/field"
@@ -47,7 +48,6 @@ import (
 	"github.com/mingslife/shadcn-mygo/components/menubar"
 	"github.com/mingslife/shadcn-mygo/components/message"
 	"github.com/mingslife/shadcn-mygo/components/messagescroller"
-	"github.com/mingslife/shadcn-mygo/components/nativeselect"
 	"github.com/mingslife/shadcn-mygo/components/navigationmenu"
 	"github.com/mingslife/shadcn-mygo/components/pagination"
 	"github.com/mingslife/shadcn-mygo/components/popover"
@@ -76,7 +76,10 @@ import (
 )
 
 // Accordion
-var Accordion = accordion.Accordion
+var (
+	Accordion       = accordion.Accordion
+	AccordionSingle = accordion.Single
+)
 
 type AccordionItem = accordion.Item
 
@@ -94,20 +97,27 @@ const (
 )
 
 // Alert Dialog
-var AlertDialog = alertdialog.AlertDialog
+var (
+	AlertDialog     = alertdialog.AlertDialog
+	AlertDialogWith = alertdialog.With
+)
+
+type AlertDialogProps = alertdialog.Props
 
 // Aspect Ratio
 var AspectRatio = aspectratio.Box
 
 // Attachment
 var (
-	Attachment      = attachment.Attachment
-	AttachmentGroup = attachment.Group
+	Attachment       = attachment.Attachment
+	AttachmentAction = attachment.Action
+	AttachmentGroup  = attachment.Group
 )
 
 type (
 	AttachmentProps = attachment.Props
 	AttachmentState = attachment.State
+	AttachmentSize  = attachment.Size
 )
 
 const (
@@ -116,20 +126,31 @@ const (
 	AttachmentUploading  = attachment.Uploading
 	AttachmentProcessing = attachment.Processing
 	AttachmentError      = attachment.Error
+
+	AttachmentSizeDefault = attachment.SizeDefault
+	AttachmentSizeSM      = attachment.SizeSM
+	AttachmentSizeXS      = attachment.SizeXS
 )
 
 // Avatar
-var Avatar = avatar.Avatar
+var (
+	Avatar      = avatar.Avatar
+	AvatarGroup = avatar.Group
+
+	AvatarGroupCount = avatar.GroupCount
+)
 
 type (
-	AvatarProps = avatar.Props
-	AvatarSize  = avatar.Size
+	AvatarProps      = avatar.Props
+	AvatarSize       = avatar.Size
+	AvatarCountProps = avatar.CountProps
 )
 
 const (
-	AvatarDefault = avatar.Default
-	AvatarSmall   = avatar.Small
-	AvatarLarge   = avatar.Large
+	AvatarDefault    = avatar.Default
+	AvatarSmall      = avatar.Small
+	AvatarLarge      = avatar.Large
+	AvatarExtraLarge = avatar.ExtraLarge
 )
 
 // Badge
@@ -145,12 +166,16 @@ const (
 	BadgeSecondary   = badge.Secondary
 	BadgeDestructive = badge.Destructive
 	BadgeOutline     = badge.Outline
+	BadgeGhost       = badge.Ghost
+	BadgeLink        = badge.Link
 )
 
 // Breadcrumb
 var Breadcrumb = breadcrumb.Breadcrumb
 
 type BreadcrumbItem = breadcrumb.Item
+
+type BreadcrumbProps = breadcrumb.Props
 
 // Bubble
 var (
@@ -165,14 +190,19 @@ type (
 )
 
 const (
-	BubbleDefault     = bubble.Default
-	BubbleSecondary   = bubble.Secondary
-	BubbleMuted       = bubble.Muted
-	BubbleOutline     = bubble.Outline
-	BubbleGhost       = bubble.Ghost
-	BubbleDestructive = bubble.Destructive
-	BubbleStart       = bubble.Start
-	BubbleEnd         = bubble.End
+	BubbleDefault        = bubble.Default
+	BubbleSecondary      = bubble.Secondary
+	BubbleMuted          = bubble.Muted
+	BubbleTinted         = bubble.Tinted
+	BubbleOutline        = bubble.Outline
+	BubbleGhost          = bubble.Ghost
+	BubbleDestructive    = bubble.Destructive
+	BubbleStart          = bubble.Start
+	BubbleEnd            = bubble.End
+	BubbleBottom         = bubble.Bottom
+	BubbleTop            = bubble.Top
+	BubbleReactionsEnd   = bubble.ReactionsEnd
+	BubbleReactionsStart = bubble.ReactionsStart
 )
 
 // Button
@@ -234,16 +264,30 @@ var Calendar = calendar.Calendar
 
 type CalendarProps = calendar.Props
 
+type CalendarDropdownState = calendar.DropdownState
+
+const (
+	CalendarSingle   = calendar.Single
+	CalendarRange    = calendar.Range
+	CalendarLabel    = calendar.Label
+	CalendarDropdown = calendar.Dropdown
+)
+
 // Card
 var (
 	Card              = card.Card
+	CardWith          = card.With
 	CardHeader        = card.Header
 	CardHeaderAction  = card.HeaderAction
 	CardContent       = card.Content
+	CardContentEdge   = card.ContentEdge
 	CardFooter        = card.Footer
 	CardWithFooter    = card.WithFooter
 	CardFooterCorners = card.FooterCorners
+	CardSpacingOf     = card.SpacingOf
 )
+
+type CardProps = card.Props
 
 // Carousel
 var (
@@ -272,20 +316,28 @@ type (
 var (
 	Checkbox          = checkbox.Checkbox
 	CheckboxWithLabel = checkbox.WithLabel
-)
-
-type CheckboxProps = checkbox.Props
-
-// Code Block
-var (
-	CodeBlock           = codeblock.CodeBlock
-	CodeBlockHeader     = codeblock.Header
-	CodeBlockCopyButton = codeblock.CopyButton
-	CodeBlockContent    = codeblock.Content
-	CodeBlockFooter     = codeblock.Footer
+	CheckboxWith      = checkbox.With
 )
 
 type (
+	CheckboxProps      = checkbox.Props
+	CheckboxLabelProps = checkbox.LabelProps
+)
+
+// Code Block
+var (
+	CodeBlock                = codeblock.CodeBlock
+	CodeBlockWith            = codeblock.With
+	CodeBlockHeader          = codeblock.Header
+	CodeBlockCopyButton      = codeblock.CopyButton
+	CodeBlockContent         = codeblock.Content
+	CodeBlockFooter          = codeblock.Footer
+	CodeBlockFloatingActions = codeblock.FloatingActions
+	CodeBlockActionButton    = codeblock.ActionButton
+)
+
+type (
+	CodeBlockProps        = codeblock.Props
 	CodeBlockLineState    = codeblock.LineState
 	CodeBlockContentProps = codeblock.ContentProps
 )
@@ -298,26 +350,39 @@ const (
 )
 
 // Collapsible
-var Collapsible = collapsible.Collapsible
+var (
+	Collapsible    = collapsible.Collapsible
+	CollapsibleNew = collapsible.New
+)
+
+type CollapsibleParts = collapsible.Parts
 
 // Combobox
-var Combobox = combobox.Combobox
+var (
+	Combobox         = combobox.Combobox
+	ComboboxMultiple = combobox.Multiple
+)
 
 type (
 	ComboboxProps = combobox.Props
 	ComboboxState = combobox.State
+	ComboboxGroup = combobox.Group
 )
 
 // Command
 var (
-	Command      = command.Command
-	CommandGroup = command.Group
-	CommandItem  = command.Item
+	Command          = command.Command
+	CommandDialog    = command.Dialog
+	CommandGroup     = command.Group
+	CommandItem      = command.Item
+	CommandEmpty     = command.Empty
+	CommandSeparator = command.Separator
 )
 
 type (
-	CommandProps = command.Props
-	CommandState = command.State
+	CommandProps     = command.Props
+	CommandState     = command.State
+	CommandItemProps = command.ItemProps
 )
 
 // Context Menu
@@ -325,6 +390,7 @@ var (
 	ContextMenu          = contextmenu.Area
 	ContextMenuItem      = contextmenu.Item
 	ContextMenuCheckItem = contextmenu.CheckItem
+	ContextMenuRadioItem = contextmenu.RadioItem
 	ContextMenuSubMenu   = contextmenu.SubMenu
 	ContextMenuSeparator = contextmenu.Separator
 	ContextMenuLabel     = contextmenu.Label
@@ -333,6 +399,15 @@ var (
 type (
 	ContextMenuProps     = contextmenu.Props
 	ContextMenuItemProps = contextmenu.ItemProps
+	ContextMenuSide      = contextmenu.Side
+)
+
+const (
+	ContextMenuSidePointer = contextmenu.SidePointer
+	ContextMenuSideTop     = contextmenu.SideTop
+	ContextMenuSideRight   = contextmenu.SideRight
+	ContextMenuSideBottom  = contextmenu.SideBottom
+	ContextMenuSideLeft    = contextmenu.SideLeft
 )
 
 // Data Table
@@ -370,37 +445,92 @@ const (
 
 // Dropdown Menu
 var (
-	DropdownMenu          = dropdownmenu.Menu
-	DropdownMenuItem      = dropdownmenu.Item
-	DropdownMenuCheckItem = dropdownmenu.CheckItem
-	DropdownMenuSubMenu   = dropdownmenu.SubMenu
-	DropdownMenuSeparator = dropdownmenu.Separator
-	DropdownMenuLabel     = dropdownmenu.Label
+	DropdownMenu              = dropdownmenu.Menu
+	DropdownMenuItem          = dropdownmenu.Item
+	DropdownMenuCheckItem     = dropdownmenu.CheckItem
+	DropdownMenuCheckItemWith = dropdownmenu.CheckItemWith
+	DropdownMenuRadioItem     = dropdownmenu.RadioItem
+	DropdownMenuSubMenu       = dropdownmenu.SubMenu
+	DropdownMenuSubMenuWith   = dropdownmenu.SubMenuWith
+	DropdownMenuSeparator     = dropdownmenu.Separator
+	DropdownMenuLabel         = dropdownmenu.Label
 )
 
 type (
-	DropdownMenuProps     = dropdownmenu.Props
-	DropdownMenuItemProps = dropdownmenu.ItemProps
+	DropdownMenuProps        = dropdownmenu.Props
+	DropdownMenuItemProps    = dropdownmenu.ItemProps
+	DropdownMenuSubMenuProps = dropdownmenu.SubMenuProps
 )
 
 // Empty
-var Empty = empty.Empty
+var (
+	Empty            = empty.Empty
+	EmptyRoot        = empty.Root
+	EmptyHeader      = empty.Header
+	EmptyMedia       = empty.Media
+	EmptyTitle       = empty.Title
+	EmptyDescription = empty.Description
+	EmptyContent     = empty.Content
+)
 
-type EmptyProps = empty.Props
+type (
+	EmptyProps        = empty.Props
+	EmptyMediaVariant = empty.MediaVariant
+)
+
+const (
+	EmptyMediaDefault = empty.MediaDefault
+	EmptyMediaIcon    = empty.MediaIcon
+)
 
 // Field
 var (
-	Field      = field.Field
-	FieldGroup = field.Group
-	FieldSet   = field.Set
+	Field            = field.Field
+	FieldRoot        = field.Root
+	FieldContent     = field.Content
+	FieldLabel       = field.Label
+	FieldTitle       = field.Title
+	FieldDescription = field.Description
+	FieldError       = field.Error
+	FieldLegend      = field.Legend
+	FieldSeparator   = field.Separator
+	FieldGroup       = field.Group
+	FieldSet         = field.Set
+	FieldSetWith     = field.SetWith
+	FieldResponsive  = field.Responsive
 )
 
-type FieldProps = field.Props
+type (
+	FieldProps       = field.Props
+	FieldSetProps    = field.SetProps
+	FieldOrientation = field.Orientation
+)
+
+const (
+	FieldVertical   = field.Vertical
+	FieldHorizontal = field.Horizontal
+)
 
 // Hover Card
 var HoverCard = hovercard.Card
 
-type HoverCardProps = hovercard.Props
+type (
+	HoverCardProps = hovercard.Props
+	HoverCardSide  = hovercard.Side
+	HoverCardAlign = hovercard.Align
+)
+
+const (
+	HoverCardSideBottom      = hovercard.SideBottom
+	HoverCardSideTop         = hovercard.SideTop
+	HoverCardSideLeft        = hovercard.SideLeft
+	HoverCardSideRight       = hovercard.SideRight
+	HoverCardSideInlineStart = hovercard.SideInlineStart
+	HoverCardSideInlineEnd   = hovercard.SideInlineEnd
+	HoverCardAlignCenter     = hovercard.AlignCenter
+	HoverCardAlignStart      = hovercard.AlignStart
+	HoverCardAlignEnd        = hovercard.AlignEnd
+)
 
 // Input
 var Input = input.Input
@@ -412,6 +542,7 @@ var (
 	InputGroup     = inputgroup.InputGroup
 	InputGroupText = inputgroup.Text
 	InputGroupIcon = inputgroup.Icon
+	InputGroupTime = inputgroup.TimeInput
 )
 
 type InputGroupProps = inputgroup.Props
@@ -427,7 +558,9 @@ type InputOTPProps = inputotp.Props
 // Item
 var (
 	Item            = item.Item
+	ItemGroup       = item.Group
 	ItemMedia       = item.Media
+	ItemMediaWith   = item.MediaWith
 	ItemContent     = item.Content
 	ItemTitle       = item.Title
 	ItemDescription = item.Description
@@ -438,10 +571,12 @@ var (
 )
 
 type (
-	ItemProps   = item.Props
-	ItemVariant = item.Variant
-	ItemGroup   = item.Group
-	ItemSize    = item.Size
+	ItemProps        = item.Props
+	ItemVariant      = item.Variant
+	ItemLayout       = item.Layout
+	ItemSize         = item.Size
+	ItemMediaProps   = item.MediaProps
+	ItemMediaVariant = item.MediaVariant
 )
 
 const (
@@ -455,13 +590,20 @@ const (
 	ItemSizeDefault = item.SizeDefault
 	ItemSizeSM      = item.SizeSM
 	ItemSizeXS      = item.SizeXS
+
+	ItemMediaDefault = item.MediaDefault
+	ItemMediaIcon    = item.MediaIcon
+	ItemMediaImage   = item.MediaImage
 )
 
 // Kbd
 var (
 	Kbd      = kbd.Kbd
+	KbdWith  = kbd.KbdWith
 	KbdGroup = kbd.Group
 )
+
+type KbdProps = kbd.Props
 
 // Label
 var (
@@ -473,12 +615,18 @@ type LabelProps = label.Props
 
 // Marker
 var (
-	Marker        = marker.Marker
-	MarkerIcon    = marker.Icon
-	MarkerContent = marker.Content
+	Marker            = marker.Marker
+	MarkerWith        = marker.With
+	MarkerIcon        = marker.Icon
+	MarkerContent     = marker.Content
+	MarkerContentWith = marker.ContentWith
 )
 
-type MarkerVariant = marker.Variant
+type (
+	MarkerVariant      = marker.Variant
+	MarkerProps        = marker.Props
+	MarkerContentProps = marker.ContentProps
+)
 
 const (
 	MarkerDefault   = marker.Default
@@ -489,8 +637,10 @@ const (
 // Menubar
 var (
 	Menubar          = menubar.Bar
+	MenubarWidth     = menubar.BarWidth
 	MenubarItem      = menubar.Item
 	MenubarCheckItem = menubar.CheckItem
+	MenubarRadioItem = menubar.RadioItem
 	MenubarSubMenu   = menubar.SubMenu
 	MenubarSeparator = menubar.Separator
 	MenubarLabel     = menubar.Label
@@ -503,15 +653,20 @@ type (
 
 // Message
 var (
-	Message        = message.Message
-	MessageGroup   = message.Group
-	MessageAvatar  = message.Avatar
-	MessageContent = message.Content
-	MessageHeader  = message.Header
-	MessageFooter  = message.Footer
+	Message           = message.Message
+	MessageGroup      = message.Group
+	MessageAvatar     = message.Avatar
+	MessageAvatarWith = message.AvatarWith
+	MessageContent    = message.Content
+	MessageHeader     = message.Header
+	MessageFooter     = message.Footer
+	MessageFooterWith = message.FooterWith
 )
 
-type MessageAlign = message.Align
+type (
+	MessageAlign       = message.Align
+	MessageAvatarProps = message.AvatarProps
+)
 
 const (
 	MessageStart = message.Start
@@ -519,12 +674,28 @@ const (
 )
 
 // Message Scroller
-var MessageScroller = messagescroller.Scroller
+var (
+	MessageScroller          = messagescroller.Scroller
+	MessageScrollerWith      = messagescroller.With
+	MessageScrollerItem      = messagescroller.Item
+	MessageScrollerRelease   = messagescroller.Release
+	MessageScrollerToMessage = messagescroller.ScrollToMessage
+	MessageScrollerToEnd     = messagescroller.ScrollToEnd
+	MessageScrollerToStart   = messagescroller.ScrollToStart
+	MessageScrollerAnchor    = messagescroller.CurrentAnchor
+	MessageScrollerVisible   = messagescroller.Visible
+)
 
-// Native Select
-var NativeSelect = nativeselect.Select
+type (
+	MessageScrollerProps    = messagescroller.Props
+	MessageScrollerPosition = messagescroller.Position
+)
 
-type NativeSelectProps = nativeselect.Props
+const (
+	MessageScrollerEnd        = messagescroller.End
+	MessageScrollerStart      = messagescroller.Start
+	MessageScrollerLastAnchor = messagescroller.LastAnchor
+)
 
 // Navigation Menu
 var (
@@ -536,9 +707,21 @@ var (
 type NavigationMenuItem = navigationmenu.Item
 
 // Pagination
-var Pagination = pagination.Pagination
+var (
+	Pagination         = pagination.Pagination
+	PaginationRoot     = pagination.Root
+	PaginationContent  = pagination.Content
+	PaginationItem     = pagination.Item
+	PaginationLink     = pagination.Link
+	PaginationPrevious = pagination.Previous
+	PaginationNext     = pagination.Next
+	PaginationEllipsis = pagination.Ellipsis
+)
 
-type PaginationProps = pagination.Props
+type (
+	PaginationProps     = pagination.Props
+	PaginationLinkProps = pagination.LinkProps
+)
 
 // Popover
 var Popover = popover.Popover
@@ -546,29 +729,45 @@ var Popover = popover.Popover
 type PopoverProps = popover.Props
 
 // Progress
-var Progress = progress.Progress
+var (
+	Progress     = progress.Progress
+	ProgressWith = progress.With
+)
+
+type ProgressProps = progress.Props
 
 // Questionnaire
-var Questionnaire = questionnaire.Questionnaire
+var (
+	Questionnaire          = questionnaire.Questionnaire
+	QuestionnaireWithProps = questionnaire.WithProps
+)
 
 type (
 	QuestionnaireQuestion = questionnaire.Question
 	QuestionnaireState    = questionnaire.State
+	QuestionnaireProps    = questionnaire.Props
 )
 
 // Radio Group
 var (
-	RadioGroup     = radiogroup.Group
-	RadioGroupItem = radiogroup.Item
+	RadioGroup                    = radiogroup.Group
+	RadioGroupItem                = radiogroup.Item
+	RadioGroupItemWith            = radiogroup.With
+	RadioGroupItemWithLabelWeight = radiogroup.ItemWithLabelWeight
+	RadioGroupControl             = radiogroup.Control
 )
 
-type RadioGroupProps = radiogroup.Props
+type (
+	RadioGroupProps      = radiogroup.Props
+	RadioGroupLabelProps = radiogroup.LabelProps
+)
 
 // Resizable
 var (
-	ResizableGroup      = resizable.Group
-	ResizablePane       = resizable.Pane
-	ResizableHandleIcon = resizable.HandleIcon
+	ResizableGroup           = resizable.Group
+	ResizableGroupWithHandle = resizable.GroupWithHandle
+	ResizablePane            = resizable.Pane
+	ResizableHandleIcon      = resizable.HandleIcon
 )
 
 type ResizableOrientation = resizable.Orientation
@@ -586,7 +785,11 @@ type ScrollAreaProps = scrollarea.Props
 // Select
 var Select = selectui.Select
 
-type SelectProps = selectui.Props
+type (
+	SelectProps = selectui.Props
+	SelectItem  = selectui.Item
+	SelectGroup = selectui.Group
+)
 
 // Separator
 var Separator = separator.Separator
@@ -596,6 +799,25 @@ type SeparatorOrientation = separator.Orientation
 const (
 	SeparatorHorizontal = separator.Horizontal
 	SeparatorVertical   = separator.Vertical
+)
+
+// Drawer
+var (
+	Drawer       = drawer.Drawer
+	DrawerHeader = drawer.Header
+	DrawerFooter = drawer.Footer
+)
+
+type (
+	DrawerProps          = drawer.Props
+	DrawerSwipeDirection = drawer.SwipeDirection
+)
+
+const (
+	DrawerDown  = drawer.Down
+	DrawerUp    = drawer.Up
+	DrawerLeft  = drawer.Left
+	DrawerRight = drawer.Right
 )
 
 // Sheet
@@ -630,6 +852,7 @@ var (
 	SidebarSeparator = sidebar.Separator
 	SidebarFold      = sidebar.Fold
 	SidebarTrigger   = sidebar.Trigger
+	SidebarShortcut  = sidebar.Shortcut
 )
 
 type (
@@ -641,12 +864,18 @@ type (
 var Skeleton = skeleton.Skeleton
 
 // Slider
-var Slider = slider.Slider
+var (
+	Slider      = slider.Slider
+	SliderMulti = slider.Multi
+)
 
 type SliderProps = slider.Props
 
 // Spinner
-var Spinner = spinner.Spinner
+var (
+	Spinner     = spinner.Spinner
+	SpinnerWith = spinner.With
+)
 
 // Switch
 var Switch = switchui.Switch
@@ -711,8 +940,9 @@ const (
 
 // Toggle Group
 var (
-	ToggleGroup     = togglegroup.Group
-	ToggleGroupItem = togglegroup.Item
+	ToggleGroup            = togglegroup.Group
+	ToggleGroupItem        = togglegroup.Item
+	ToggleGroupItemContent = togglegroup.ItemContent
 )
 
 type (
@@ -726,7 +956,10 @@ const (
 )
 
 // Tooltip
-var Tooltip = tooltip.Tooltip
+var (
+	Tooltip     = tooltip.Tooltip
+	TooltipWith = tooltip.TooltipWith
+)
 
 // Trace
 var (

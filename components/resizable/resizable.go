@@ -41,6 +41,36 @@ func Group(c *ui.Context, percent *float32, o Orientation, first, second func())
 	return e
 }
 
+// GroupWithHandle is Group with the optional shadcn grip painted on the
+// actual divider. It leaves pointer and keyboard input to the split itself.
+func GroupWithHandle(c *ui.Context, percent *float32, o Orientation, first, second func()) ui.Element {
+	var pane ui.Element
+	rtl := c.Direction() == ui.RightToLeft
+	tk := theme.TokensOf(c)
+	e := Group(c, percent, o, func() {
+		pane = ui.Box(c).Fill()
+		pane.Children(first)
+	}, second)
+	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		b := pane.LayoutBounds()
+		if b.W <= 0 || b.H <= 0 {
+			return
+		}
+		var grip ui.Rect
+		if o == Vertical {
+			grip = ui.Rect{X: r.X + (r.W-24)/2, Y: b.Y + b.H - 1.5, W: 24, H: 4}
+		} else {
+			x := b.X + b.W + .5
+			if rtl {
+				x = b.X - .5
+			}
+			grip = ui.Rect{X: x - 2, Y: r.Y + (r.H-24)/2, W: 4, H: 24}
+		}
+		p.Fill(grip, tk.Border, 2)
+	})
+	return e
+}
+
 // Pane draws one pane's box: a surface the content fills, so that a nested
 // Group fills the pane too. The group's dividers are its own, so a pane draws
 // no edge; wrap the group in a bordered, rounded box for shadcn's frame.

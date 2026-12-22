@@ -2,6 +2,7 @@ package navigationmenu
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -71,5 +72,57 @@ func TestHoverSwitches(t *testing.T) {
 	}
 	if docs || !api {
 		t.Fatalf("clicking API over an open Docs: docs=%v api=%v", docs, api)
+	}
+}
+
+func TestHoverOpensAndCloses(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			Menu(c, []Item{{Label: "Docs", Open: &open, Panel: func() {
+				Link(c, nil, "Introduction", "Get started")
+			}}})
+		})
+	}, 560, 300)
+	r, _ := tt.Find("Docs")
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(200 * time.Millisecond)
+	if !open || !tt.HasText("Introduction") {
+		t.Fatal("hover did not open the panel")
+	}
+	// Crossing the gap should not close the panel.
+	tt.Move(r.X+r.W/2, r.Y+r.H+4)
+	tt.Advance(100 * time.Millisecond)
+	p, _ := tt.Find("Introduction")
+	tt.Move(p.X+p.W/2, p.Y+p.H/2)
+	tt.Advance(400 * time.Millisecond)
+	if !open {
+		t.Fatal("panel closed while hovered")
+	}
+	tt.Move(500, 250)
+	tt.Advance(300 * time.Millisecond)
+	if open {
+		t.Fatal("panel did not close after leaving")
+	}
+}
+
+func TestEscapeDoesNotReopenHoveredTrigger(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			Menu(c, []Item{{Label: "Docs", Open: &open, Panel: func() {
+				Link(c, nil, "Introduction", "")
+			}}})
+		})
+	}, 560, 300)
+	if err := tt.Click("Docs"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if open {
+		t.Fatal("Escape closed the panel only for hover to reopen it")
 	}
 }

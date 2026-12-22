@@ -43,7 +43,7 @@ func Textarea(c *ui.Context, value *string, p Props) ui.Element {
 		Lines(minRows, maxRows).MinHeight(64).
 		Padding(8, 10).Radius(tk.Radius).
 		FontSize(14).TextColor(tk.Foreground).
-		FocusRing(false)
+		FocusRing(false).Invalid(p.Invalid)
 	if p.Height > 0 {
 		e.Height(p.Height)
 	}
@@ -56,7 +56,8 @@ func Textarea(c *ui.Context, value *string, p Props) ui.Element {
 		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
 	}
 	if p.Disabled {
-		e.Disabled(true).Opacity(0.5)
+		// Disabled halves the opacity itself.
+		e.Disabled(true)
 		bg = theme.Over(tk.Background, tk.Input.Alpha(0.5))
 		if tk.Dark {
 			bg = theme.Over(tk.Background, tk.Input.Alpha(0.8))
@@ -64,20 +65,16 @@ func Textarea(c *ui.Context, value *string, p Props) ui.Element {
 	}
 	e.Background(bg).Border(1, border)
 
-	if !p.Disabled && e.Focused() {
-		ring := tk.Ring.Alpha(0.5)
-		border = tk.Ring
-		if p.Invalid {
-			ring = tk.Destructive.Alpha(0.2)
-			border = tk.Destructive
-			if tk.Dark {
-				ring = tk.Destructive.Alpha(0.4)
-			}
+	if p.Invalid {
+		border = tk.Destructive
+		ring := tk.Destructive.Alpha(0.2)
+		if tk.Dark {
+			border = tk.Destructive.Alpha(0.5)
+			ring = tk.Destructive.Alpha(0.4)
 		}
 		e.Border(1, border).Shadow(0, 0, 0, 3, ring)
-	} else if p.Invalid {
-		border = tk.Destructive
-		e.Border(1, border)
+	} else if !p.Disabled && e.Focused() {
+		e.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
 	}
 	return e
 }

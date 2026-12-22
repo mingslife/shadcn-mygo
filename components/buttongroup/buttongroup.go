@@ -97,6 +97,12 @@ func StyleItem(c *ui.Context, e ui.Element, i int, orientation Orientation, item
 	if it.Kind == GroupItem {
 		return e
 	}
+	// The focused child paints over its neighbors, as the group's
+	// *:focus-visible:z-10 does, so its ring crosses the seam whole.
+	// Focused, not FocusVisible: a mouse-clicked text field rings too.
+	if e.Focused() {
+		e.ZIndex(10)
+	}
 	tk := theme.TokensOf(c)
 	md, lg := tk.Radius-2, tk.Radius
 	r := md

@@ -10,10 +10,11 @@ import (
 // The card draws its title and size, and the hover × reports the removal.
 func TestRemove(t *testing.T) {
 	removed := false
+	var scroll ui.ScrollState
 	tt := ui.NewTester(func(c *ui.Context) {
 		theme.Apply(c)
 		ui.Column(c).Fill().Padding(16).Children(func() {
-			Group(c, func() {
+			Group(c, &scroll, func() {
 				if _, x := Attachment(c, Props{
 					Title: "report.pdf", Description: "2.4 MB", Removable: true,
 				}); x {

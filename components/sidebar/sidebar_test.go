@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -239,5 +240,131 @@ func TestFoldMovesContentInStep(t *testing.T) {
 	done := edge()
 	if done > railWidth+2 {
 		t.Fatalf("folded, the content starts at %d, want the rail's %d", done, railWidth)
+	}
+}
+
+func TestCollapseModesAndShortcut(t *testing.T) {
+	for _, mode := range []string{"icon", "offcanvas", "none"} {
+		t.Run(mode, func(t *testing.T) {
+			collapsed := false
+			p := Props{Collapsed: &collapsed, Collapsible: mode}
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme.Apply(c)
+				Shortcut(c, p)
+				ui.Row(c).Fill().Children(func() {
+					Sidebar(c, p, func() {})
+					ui.Column(c).Grow(1).FillHeight().Background(ui.RGBA(255, 0, 0, 1))
+				})
+			}, 600, 200)
+			tt.Key(ui.Cmd, ui.KeyB)
+			tt.Advance(300 * time.Millisecond)
+			if collapsed != (mode != "none") {
+				t.Fatalf("shortcut: collapsed=%v, mode=%s", collapsed, mode)
+			}
+			img := tt.Image()
+			edge := -1
+			for x := 0; x < 600; x++ {
+				if p := img.RGBAAt(x, 100); p.R > 200 && p.G < 80 {
+					edge = x
+					break
+				}
+			}
+			want := map[string]int{"icon": 48, "offcanvas": 0, "none": 240}[mode]
+			if edge < want-2 || edge > want+2 {
+				t.Fatalf("%s content starts at %d, want %d", mode, edge, want)
+			}
+		})
+	}
+}
+
+func TestContentScrollKeepsFooterVisible(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		Sidebar(c, Props{}, func() {
+			Header(c, func() { ui.Text(c, "Header") })
+			Content(c, func() {
+				for i := 0; i < 30; i++ {
+					Item(c, "Row", ItemProps{})
+				}
+				Item(c, "Last row", ItemProps{})
+			})
+			Footer(c, func() { ui.Text(c, "Footer") })
+		})
+	}, 300, 240)
+	footer, ok := tt.Find("Footer")
+	if !ok || footer.Y+footer.H > 240 {
+		t.Fatalf("footer not visible: %+v", footer)
+	}
+	tt.Wheel(100, 100, 0, 2000)
+	tt.Advance(500 * time.Millisecond)
+	last, ok := tt.Find("Last row")
+	if !ok || last.Y < 0 || last.Y+last.H > footer.Y {
+		t.Fatalf("last row not scrolled into the content: %+v, footer %+v", last, footer)
+	}
+}
+
+func TestRTLSubItemIndentation(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Apply(c)
+			ui.Column(c).Direction(dir).Fill().Children(func() {
+				Sidebar(c, Props{}, func() {
+					Content(c, func() {
+						Group(c, "", func() {
+							Item(c, "Parent", ItemProps{})
+							Sub(c, func() { SubItem(c, "Child", false) })
+						})
+					})
+				})
+			})
+		}, 400, 200)
+		parent, ok := tt.AccessByRole(ui.RoleButton, "Parent")
+		if !ok {
+			t.Fatal("missing parent")
+		}
+		child, ok := tt.AccessByRole(ui.RoleButton, "Child")
+		if !ok {
+			t.Fatal("missing child")
+		}
+		if dir == ui.LeftToRight && child.Bounds.X <= parent.Bounds.X {
+			t.Fatalf("LTR child is not indented: %+v %+v", parent.Bounds, child.Bounds)
+		}
+		if dir == ui.RightToLeft && child.Bounds.X+child.Bounds.W >= parent.Bounds.X+parent.Bounds.W {
+			t.Fatalf("RTL child is not indented: %+v %+v", parent.Bounds, child.Bounds)
+		}
+	}
+}
+
+func TestRTLTriggerIconMirrors(t *testing.T) {
+	imageFor := func(dir ui.Direction) (*image.RGBA, ui.Rect) {
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme.Apply(c)
+			ui.Column(c).Direction(dir).Fill().Children(func() {
+				Trigger(c, Props{})
+			})
+		}, 100, 50)
+		trigger, ok := tt.AccessByRole(ui.RoleButton, "Toggle sidebar")
+		if !ok {
+			t.Fatal("missing trigger")
+		}
+		return tt.Image(), trigger.Bounds
+	}
+	ltr, left := imageFor(ui.LeftToRight)
+	rtl, right := imageFor(ui.RightToLeft)
+	mismatch, ink := 0, 0
+	for y := 0; y < 28; y++ {
+		for x := 0; x < 28; x++ {
+			a := ltr.RGBAAt(int(left.X)+x, int(left.Y)+y).R < 180
+			b := rtl.RGBAAt(int(right.X)+27-x, int(right.Y)+27-y).R < 180
+			if a || b {
+				ink++
+			}
+			if a != b {
+				mismatch++
+			}
+		}
+	}
+	if ink == 0 || mismatch*4 > ink {
+		t.Fatalf("RTL trigger did not mirror its icon: %d mismatches among %d ink pixels", mismatch, ink)
 	}
 }

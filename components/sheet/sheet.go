@@ -1,4 +1,4 @@
-// Package sheet is the shadcn/ui Sheet (and Drawer) for MyGo: a panel that
+// Package sheet is the shadcn/ui Sheet for MyGo: a panel that
 // slides in from a window edge over a frosted backdrop.
 package sheet
 
@@ -25,10 +25,12 @@ type Props struct {
 	// Side picks the edge; Right by default.
 	Side Side
 	// Size is the panel's width (Right/Left) or height (Top/Bottom) in DIPs.
+	// Zero uses 75% of the window width (capped at 384 from 640 DIPs up)
+	// for Left/Right, or 384 DIPs for Top/Bottom. Sizes are capped to the window.
 	Size float32
 	// Title names the panel for assistive technology.
 	Title string
-	// HideClose drops the top-right close button, as showCloseButton={false}
+	// HideClose drops the top-end close button, as showCloseButton={false}
 	// does in shadcn.
 	HideClose bool
 }
@@ -46,26 +48,51 @@ const (
 // in from its edge and fades, and slides out again when the flag clears, as
 // shadcn's cn-sheet-content and cn-sheet-overlay.
 func Slide(c *ui.Context, open *bool, p Props, content func()) ui.Element {
+	return slide(c, open, p, false, content)
+}
+
+// SlideUnpadded is Slide without panel padding, for separately padded headers,
+// bodies and footers. Slide retains its original 24 DIP padding.
+func SlideUnpadded(c *ui.Context, open *bool, p Props, content func()) ui.Element {
+	return slide(c, open, p, true, content)
+}
+
+func slide(c *ui.Context, open *bool, p Props, unpadded bool, content func()) ui.Element {
 	tk := theme.TokensOf(c)
+	width, height := c.Size()
+	left, right := ui.Start, ui.End
+	if c.Direction() == ui.RightToLeft {
+		left, right = ui.End, ui.Start
+	}
 	size := p.Size
-	if size == 0 {
-		size = 384
+	if size <= 0 {
+		if p.Side == Top || p.Side == Bottom {
+			size = 384
+		} else {
+			size = width * 0.75
+			if width >= 640 {
+				size = min(size, 384)
+			}
+		}
 	}
 	return modal.Show(c, open, slideDuration, func(panel ui.Element, away float32) {
-		panel.Gap(16).Padding(24).Background(tk.Background).
+		panel.Gap(16).Background(tk.Popover).
 			TextColor(tk.Foreground).FontSize(14)
+		if !unpadded {
+			panel.Padding(24)
+		}
 		switch p.Side {
 		case Left:
-			panel.Width(size).FillHeight().AlignSelf(ui.Start).
+			panel.Width(min(size, width)).FillHeight().AlignSelf(left).
 				BorderWidth(0, 1, 0, 0).BorderColor(tk.Border)
 		case Top:
-			panel.Height(size).FillWidth().AlignSelf(ui.Start).
+			panel.Absolute().Top(0).Left(0).Height(min(size, height)).FillWidth().
 				BorderWidth(0, 0, 1, 0).BorderColor(tk.Border)
 		case Bottom:
-			panel.Height(size).FillWidth().AlignSelf(ui.End).
+			panel.Absolute().Bottom(0).Left(0).Height(min(size, height)).FillWidth().
 				BorderWidth(1, 0, 0, 0).BorderColor(tk.Border)
 		default:
-			panel.Width(size).FillHeight().AlignSelf(ui.End).
+			panel.Width(min(size, width)).FillHeight().AlignSelf(right).
 				BorderWidth(0, 0, 0, 1).BorderColor(tk.Border)
 		}
 		// away runs from 1 to 0 as the panel comes in, and back to 1 as it
@@ -94,8 +121,9 @@ func Slide(c *ui.Context, open *bool, p Props, content func()) ui.Element {
 				Size:    btn.SizeIconSM,
 				Icon:    xIcon,
 				Title:   "Close",
-			}).Absolute().Right(16).Top(16).Clicked() {
+			}).Absolute().End(12).Top(12).Clicked() {
 				*open = false
+				c.Invalidate()
 			}
 		})
 	})

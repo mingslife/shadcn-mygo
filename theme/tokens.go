@@ -12,6 +12,8 @@ import "github.com/egoist/mygo/ui"
 type Tokens struct {
 	Dark                           bool
 	Background, Foreground         ui.Color
+	Card                           ui.Color
+	Popover                        ui.Color
 	Primary, PrimaryForeground     ui.Color
 	Secondary, SecondaryForeground ui.Color
 	Muted, MutedForeground         ui.Color
@@ -28,6 +30,8 @@ type Tokens struct {
 var lightTokens = Tokens{
 	Background:          OKLCH(1, 0, 0),
 	Foreground:          OKLCH(0.145, 0, 0),
+	Card:                OKLCH(1, 0, 0),
+	Popover:             OKLCH(1, 0, 0),
 	Primary:             OKLCH(0.205, 0, 0),
 	PrimaryForeground:   OKLCH(0.985, 0, 0),
 	Secondary:           OKLCH(0.97, 0, 0),
@@ -55,6 +59,8 @@ var darkTokens = Tokens{
 	Dark:                true,
 	Background:          OKLCH(0.145, 0, 0),
 	Foreground:          OKLCH(0.985, 0, 0),
+	Card:                OKLCH(0.205, 0, 0),
+	Popover:             OKLCH(0.205, 0, 0),
 	Primary:             OKLCH(0.922, 0, 0),
 	PrimaryForeground:   OKLCH(0.205, 0, 0),
 	Secondary:           OKLCH(0.269, 0, 0),
@@ -123,8 +129,28 @@ func Apply(c *ui.Context) {
 	}
 }
 
-// TokensOf returns a copy of the tokens matching the frame's appearance.
+// tokenOverrides holds the scoped token sets of the WithTokens builds in
+// flight, keyed by the ui.Theme their children build under.
+var tokenOverrides = map[*ui.Theme]*Tokens{}
+
+// WithTokens builds content under a recolored token set, as the docs' themed
+// previews: components built inside read the override through TokensOf.
+func WithTokens(c *ui.Context, t Tokens, content func()) ui.Element {
+	th := themeOf(&t)
+	tokenOverrides[th] = &t
+	e := ui.Themed(c, th)
+	e.Children(content)
+	delete(tokenOverrides, th)
+	return e
+}
+
+// TokensOf returns a copy of the tokens matching the frame's appearance, or
+// the WithTokens override the caller builds under.
 func TokensOf(c *ui.Context) *Tokens {
+	if t, ok := tokenOverrides[c.Theme()]; ok {
+		cp := *t
+		return &cp
+	}
 	if c.Theme().Dark {
 		t := darkTokens
 		return &t

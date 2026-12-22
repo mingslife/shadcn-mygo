@@ -1,10 +1,11 @@
 // Package attachment is the shadcn/ui Attachment for MyGo: a file card
-// with an icon or thumbnail, a title and a size line, states for uploading
-// and errors, and a remove action.
+// with an icon or thumbnail, a title and a metadata line, upload states,
+// actions and a full-card trigger.
 package attachment
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/internal/shimmer"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -25,44 +26,127 @@ const (
 	Error
 )
 
+// Size sets the card's scale, as shadcn's size prop.
+type Size int
+
+const (
+	SizeDefault Size = iota
+	SizeSM
+	SizeXS
+)
+
 // Props configures the card.
 type Props struct {
 	Title       string
 	Description string
 	// Icon draws in the media box; nil shows a generic file glyph.
-	Icon  *ui.SVG
+	Icon *ui.SVG
+	// Image fills the media box, cover-cropped, as variant="image" with an
+	// <img>; it takes the place of Icon. Spinner states still spin.
+	Image ui.ImageSource
 	State State
-	// Small draws the compact card.
-	Small bool
-	// Removable shows the × action on hover; the click reports through
-	// Attachment's second result.
+	Size  Size
+	// Vertical stacks the media above the content, as orientation="vertical":
+	// a 120 wide card whose media fills its width.
+	Vertical bool
+	// Removable shows the × action at all times, as the docs; the click
+	// reports through Attachment's second result.
 	Removable bool
+	// Actions builds extra action buttons beside the × (e.g. retry or copy).
+	Actions func()
 }
 
-// Group lays the cards on a row, gap 12.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Gap(12).FillWidth()
+// Group lays the cards on a horizontally scrollable, snapping row with an
+// edge fade, as AttachmentGroup: gap 12, hidden scrollbars, every card a
+// snap start, and edge fades that reveal as the row scrolls away from an
+// end. s keeps the row's scroll place across frames.
+func Group(c *ui.Context, s *ui.ScrollState, content func()) ui.Element {
+	e := ui.ScrollHorizontal(c).Padding(4, 4).Gap(12).
+		ScrollSnap(ui.SnapMandatory).Scrollbars(false).TrackScroll(s)
 	e.Children(content)
+	// scroll-fade-x: fades min(12%, 40px) wide, revealed over the first and
+	// last 96px of scroll; the end the row rests at stays crisp.
+	if w := e.Bounds().W; w > 0 {
+		size := min(0.12*w, 40) / w
+		at := func(v float32) float32 { return max(0, min(1, v)) }
+		fs := at(s.X/96) * size
+		fe := at((s.MaxX-s.X)/96) * size
+		black := ui.RGB(0, 0, 0)
+		e.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+			{Color: ui.Transparent, At: 0},
+			{Color: black, At: fs},
+			{Color: black, At: 1 - fe},
+			{Color: ui.Transparent, At: 1},
+		}})
+	}
 	return e
 }
 
-// Attachment draws the file card; removed reports the × click.
+// Action draws one icon-only action button (24 square, fully rounded), as
+// AttachmentAction; clicked reports its press. Give label for assistive
+// technology. Hover fills the circle with muted (muted/50 in dark), as the
+// ghost button's hover:bg-muted.
+func Action(c *ui.Context, icon *ui.SVG, label string) bool {
+	tk := theme.TokensOf(c)
+	x := ui.Row(c).Size(24, 24).Center().Radius(12).
+		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label(label)
+	if x.Hovered() {
+		bg := tk.Muted
+		if tk.Dark {
+			bg = tk.Muted.Alpha(0.5)
+		}
+		x.Background(bg)
+	}
+	x.Children(func() {
+		ui.Icon(c, icon).FontSize(12).TextColor(tk.Foreground)
+	})
+	return x.Clicked()
+}
+
+// Attachment draws the file card; removed reports the × click. The returned
+// element's Clicked is the full-card trigger (AttachmentTrigger): actions sit
+// above it and take their own clicks.
 func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 	tk := theme.TokensOf(c)
-	pad, media, radius := float32(8), float32(40), tk.Radius+4
-	if p.Small {
-		pad, media, radius = 6, 32, tk.Radius+2
+	// Uniform padding on all sides, as nova's p-2 / p-1.5 / p-1 whenever a
+	// media box is present (which it always is here).
+	pad, media, radius := float32(8), float32(40), tk.Radius*1.8
+	titleSize, descSize, gap := float32(14), float32(12), float32(8)
+	switch p.Size {
+	case SizeSM:
+		pad, media = 6, 32
+		titleSize = 12
+	case SizeXS:
+		pad, media, radius, gap = 4, 28, tk.Radius+4, 6
+		titleSize = 12
 	}
-	e := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(pad, 10).
-		Radius(radius).Background(tk.Background).MinWidth(160).Shrink(0)
+	build := ui.Column
+	if !p.Vertical {
+		build = ui.Row
+	}
+	// No title and no description means no content slot: a media-only card,
+	// as <Attachment><AttachmentMedia variant="image">… alone.
+	hasContent := p.Title != "" || p.Description != ""
+	e := build(c).AlignItems(ui.Center).Gap(gap).Padding(pad, pad).
+		Radius(radius).Background(tk.Background).MinWidth(160).Shrink(0).
+		Cursor(ui.CursorPointer).Focusable().Label(p.Title).SnapAlignX(ui.Start)
+	if p.Vertical {
+		// rhea: w-24 media-only, w-30 with content.
+		w := float32(120)
+		if !hasContent {
+			w = 96
+		}
+		e.Width(w).MinWidth(0).AlignItems(ui.Start)
+	}
 	border := tk.Border
 	if p.State == Error {
 		border = tk.Destructive.Alpha(0.3)
 	}
 	if p.State == Idle {
-		e.Draw(func(pt *ui.Painter, r ui.Rect) {
-			pt.StrokeDashed(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1},
-				border, radius, 1)
+		r := radius
+		e.Draw(func(pt *ui.Painter, rect ui.Rect) {
+			pt.StrokeDashed(ui.Rect{X: rect.X + 0.5, Y: rect.Y + 0.5, W: rect.W - 1, H: rect.H - 1},
+				border, r, 1)
 		})
 	} else {
 		e.Border(1, border)
@@ -72,8 +156,17 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 	}
 	removed := false
 	e.Children(func() {
-		m := ui.Row(c).Size(media, media).Center().Radius(tk.Radius - 2).
+		m := ui.Row(c).Center().Radius(tk.Radius - 2).
 			Background(tk.Muted).Shrink(0)
+		if p.Vertical {
+			// No fixed size: the tile fills the card's width and stays square.
+			m = m.FillWidth().AspectRatio(1)
+		} else {
+			m = m.Size(media, media)
+		}
+		if p.Image != nil {
+			m.Clip()
+		}
 		iconColor := tk.Foreground
 		if p.State == Error {
 			m.Background(tk.Destructive.Alpha(0.1))
@@ -82,38 +175,68 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 		m.Children(func() {
 			switch p.State {
 			case Uploading, Processing:
-				spinner.Spinner(c)
+				spinner.Spinner(c).TextColor(iconColor)
 			default:
-				icon := p.Icon
-				if icon == nil {
-					icon = fileIcon
+				if p.Image != nil {
+					ui.Image(c, p.Image).Fill().Fit(ui.Cover)
+				} else {
+					icon := p.Icon
+					if icon == nil {
+						icon = fileIcon
+					}
+					glyph := float32(16)
+					if p.Vertical {
+						glyph = 24
+					}
+					ui.Icon(c, icon).FontSize(glyph).TextColor(iconColor)
 				}
-				ui.Icon(c, icon).FontSize(16).TextColor(iconColor)
 			}
 		})
-		col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
-		col.Children(func() {
-			ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(14).FontWeight(500).
-				TextColor(tk.Foreground)
-			if p.Description != "" {
-				dc := tk.MutedForeground
-				if p.State == Error {
-					dc = tk.Destructive.Alpha(0.8)
+		if hasContent {
+			col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
+			if p.Vertical {
+				col = ui.Column(c).Gap(2).FillWidth().MinWidth(0).PaddingX(4)
+			}
+			col.Children(func() {
+				title := func() ui.Element {
+					return ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(titleSize).FontWeight(500)
 				}
-				ui.Text(c, p.Description).SingleLine().Ellipsis("…").FontSize(12).
-					TextColor(dc)
-			}
-		})
-		if p.Removable && e.Hovered() {
-			x := ui.Row(c).Size(24, 24).Center().Radius(tk.Radius - 4).
-				Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label("Remove")
-			if x.Hovered() {
-				x.Background(tk.Muted)
-			}
-			x.Children(func() {
-				ui.Icon(c, xIcon).FontSize(14).TextColor(tk.MutedForeground)
+				if p.State == Uploading || p.State == Processing {
+					shimmer.Text(c, tk, title)
+				} else {
+					title().TextColor(tk.Foreground)
+				}
+				if p.Description != "" && p.Size != SizeXS {
+					dc := tk.MutedForeground
+					if p.State == Error {
+						dc = tk.Destructive.Alpha(0.8)
+					}
+					ui.Text(c, p.Description).SingleLine().Ellipsis("…").FontSize(descSize).
+						TextColor(dc)
+				}
 			})
-			removed = x.Clicked()
+		}
+		if p.Vertical {
+			// Vertical: the actions overlay the media's top-right corner,
+			// as nova's cn-attachment-actions (absolute top-3 right-3,
+			// gap-1, above the trigger).
+			if p.Actions != nil || p.Removable {
+				ui.Row(c).Gap(4).Shrink(0).Absolute().Top(12).Right(12).Children(func() {
+					if p.Actions != nil {
+						p.Actions()
+					}
+					if p.Removable {
+						removed = Action(c, xIcon, "Remove")
+					}
+				})
+			}
+		} else {
+			if p.Actions != nil {
+				ui.Row(c).Gap(4).Shrink(0).Children(p.Actions)
+			}
+			if p.Removable {
+				removed = Action(c, xIcon, "Remove")
+			}
 		}
 	})
 	return e, removed

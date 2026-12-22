@@ -39,3 +39,51 @@ func TestClickTogglesAndPaintsPrimary(t *testing.T) {
 		t.Errorf("checked fill = %+v, want Primary %+v", got, want)
 	}
 }
+
+func TestLabelClickToggles(t *testing.T) {
+	checked := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Center().Children(func() {
+			With(c, &checked, LabelProps{
+				Label:       "Accept terms",
+				Description: "By clicking you agree.",
+			}, Props{})
+		})
+	}, 320, 200)
+	r, ok := tt.Find("Accept terms")
+	if !ok {
+		t.Fatal("no label")
+	}
+	tt.Press(r.X+r.W/2, r.Y+r.H/2)
+	tt.Release(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(time.Second)
+	if !checked {
+		t.Fatal("label click did not toggle")
+	}
+}
+
+func TestCardClickToggles(t *testing.T) {
+	checked := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		theme.Apply(c)
+		ui.Column(c).Fill().Center().Children(func() {
+			With(c, &checked, LabelProps{
+				Label:       "Enable notifications",
+				Description: "You can change this at any time.",
+				Card:        true,
+			}, Props{})
+		})
+	}, 360, 200)
+	// Click the description: the whole card toggles, as the wrapping label.
+	r, ok := tt.Find("You can change this at any time.")
+	if !ok {
+		t.Fatal("no description")
+	}
+	tt.Press(r.X+r.W/2, r.Y+r.H/2)
+	tt.Release(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(time.Second)
+	if !checked {
+		t.Fatal("card click did not toggle")
+	}
+}
