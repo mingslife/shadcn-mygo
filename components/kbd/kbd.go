@@ -3,6 +3,7 @@
 package kbd
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/addonmark"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -16,14 +17,14 @@ type Props struct {
 }
 
 // Kbd draws the key cap.
-func Kbd(c *ui.Context, label string) ui.Element {
-	return KbdWith(c, label, Props{})
+func Kbd(label string) ui.Element {
+	return KbdWith(label, Props{})
 }
 
 // KbdWith is Kbd with Props.
-func KbdWith(c *ui.Context, label string, p Props) ui.Element {
+func KbdWith(label string, p Props) ui.Element {
 	addonmark.Kbd()
-	tk := theme.TokensOf(c)
+	tk := theme.TokensOf()
 	bg, fg := tk.Muted, tk.MutedForeground
 	if p.InTooltip {
 		// On the tooltip's surface the cap is a faint wash of the page
@@ -33,18 +34,17 @@ func KbdWith(c *ui.Context, label string, p Props) ui.Element {
 			bg = tk.Background.Alpha(0.1)
 		}
 	}
-	e := ui.Row(c).Center().Height(20).MinWidth(20).PaddingX(4).Radius(tk.Radius - 4).
-		Background(bg).Shrink(0)
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Height(20), s.MinWidth(20), s.Padding(0, 4, 0, 4), s.Radius(tk.Radius-4), s.Background(bg), s.NoShrink(true))
 	e.Children(func() {
-		ui.Text(c, label).SingleLine().FontSize(12).FontWeight(500).TextColor(fg)
+		ui.Text(label).Style(s.SingleLine(true), s.FontSize(12), s.FontWeight(500), s.TextColor(fg))
 	})
 	return e
 }
 
 // Group draws the caps of a combination side by side, gap 4; build Kbd and
 // any separators (a "+") inside content.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Center().Gap(4)
+func Group(content func()) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(4))
 	e.Children(content)
 	return e
 }

@@ -4,6 +4,7 @@
 package marker
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/shimmer"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -41,24 +42,27 @@ type Props struct {
 }
 
 // Marker draws the annotation row; build Icon and Content inside content.
-func Marker(c *ui.Context, v Variant, content func()) ui.Element {
-	return With(c, Props{Variant: v}, content)
+func Marker(v Variant, content func()) ui.Element {
+	return With(Props{Variant: v}, content)
 }
 
 // With is Marker with Props.
-func With(c *ui.Context, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
+func With(p Props, content func()) ui.Element {
+	c := ui.Current()
+	tk := theme.TokensOf()
 	interactive := p.Href != "" || p.Button
 	var e ui.Element
 	if p.Column {
 		// flex-col keeps the root's items-center: the icon and the text
 		// center on each other, not on the row's leading edge.
-		e = ui.Column(c).AlignItems(ui.Center).Gap(8).MinHeight(16).FillWidth()
+		e = ui.Column().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(16), s.Width(s.Fill))
 	} else {
-		e = ui.Row(c).AlignItems(ui.Center).Gap(8).MinHeight(16).FillWidth()
+		e = ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(16), s.Width(s.Fill))
 	}
 	if interactive {
-		e.Cursor(ui.CursorPointer).Focusable()
+		// Group styles let the icon and the text brighten while the marker is
+		// hovered, as currentColor does.
+		e.Group().Style(s.Cursor(s.CursorPointer)).Focusable()
 	}
 	if p.Status {
 		e.Role(ui.RoleStatus)
@@ -66,26 +70,27 @@ func With(c *ui.Context, p Props, content func()) ui.Element {
 	if p.Label != "" {
 		e.Label(p.Label)
 	}
-	if p.Href != "" && e.Clicked() {
-		c.OpenURL(p.Href)
+	if p.Href != "" {
+		e.OnClick(func() {
+			c.OpenURL(p.Href)
+		})
 	}
-	hover := interactive && e.Hovered()
-	markers = append(markers, markerState{variant: p.Variant, hover: hover, link: p.Href != ""})
+	markers = append(markers, markerState{variant: p.Variant, link: p.Href != "", interactive: interactive})
 	switch p.Variant {
 	case Separator:
 		e.Children(func() {
-			rule(c)
+			rule()
 			var inner ui.Element
 			if p.Column {
-				inner = ui.Column(c).AlignItems(ui.Center).Gap(8).Shrink(0)
+				inner = ui.Column().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true))
 			} else {
-				inner = ui.Row(c).AlignItems(ui.Center).Gap(8).Shrink(0)
+				inner = ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true))
 			}
 			inner.Children(content)
-			rule(c)
+			rule()
 		})
 	case Border:
-		e.PaddingBottom(8).BorderWidth(0, 0, 1, 0).BorderColor(tk.Border)
+		e.Style(s.Padding(0, 0, 8, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(tk.Border))
 		e.Children(content)
 	default:
 		e.Children(content)
@@ -94,12 +99,12 @@ func With(c *ui.Context, p Props, content func()) ui.Element {
 	return e
 }
 
-// markerState carries the open marker's variant and hover so Content can
-// follow it, as the web's group-data selectors.
+// markerState carries the open marker's variant and link so Content can
+// adapt, as the web's group-data selectors.
 type markerState struct {
-	variant Variant
-	hover   bool
-	link    bool
+	variant     Variant
+	link        bool
+	interactive bool
 }
 
 var markers []markerState
@@ -111,29 +116,28 @@ func current() markerState {
 	return markerState{}
 }
 
-func rule(c *ui.Context) {
-	ui.Box(c).Height(1).Grow(1).MinWidth(0).MarginX(4).
-		Background(theme.TokensOf(c).Border)
+func rule() {
+	ui.Box().Style(s.Height(1), s.Grow(1), s.MinWidth(0), s.Margin(0, 4, 0, 4), s.Background(theme.TokensOf().Border))
 }
 
 // Icon draws the leading glyph at 16 in the muted color, hidden from
 // assistive technology, as the decorative MarkerIcon. A link or button
 // marker brightens it with the text on hover, as currentColor does.
-func Icon(c *ui.Context, svg *ui.SVG) ui.Element {
-	tk := theme.TokensOf(c)
-	fg := tk.MutedForeground
-	if current().hover {
-		fg = tk.Foreground
+func Icon(svg *ui.SVG) ui.Element {
+	tk := theme.TokensOf()
+	attrs := []s.Attr{s.FontSize(16), s.TextColor(tk.MutedForeground), s.NoShrink(true)}
+	if current().interactive {
+		attrs = append(attrs, s.GroupHover(s.TextColor(tk.Foreground)))
 	}
-	e := ui.Icon(c, svg).FontSize(16).TextColor(fg).Shrink(0)
+	e := ui.Icon(svg).Style(attrs...)
 	e.AccessHidden(true)
 	return e
 }
 
 // Content draws the note: muted, 14, wrapping as the row narrows; a link or
 // button marker takes the foreground color on hover.
-func Content(c *ui.Context, text string) ui.Element {
-	return ContentWith(c, text, ContentProps{})
+func Content(text string) ui.Element {
+	return ContentWith(text, ContentProps{})
 }
 
 // ContentProps configures ContentWith.
@@ -144,25 +148,23 @@ type ContentProps struct {
 }
 
 // ContentWith is Content with Props.
-func ContentWith(c *ui.Context, text string, p ContentProps) ui.Element {
-	tk := theme.TokensOf(c)
+func ContentWith(text string, p ContentProps) ui.Element {
+	tk := theme.TokensOf()
 	st := current()
 	if p.Shimmer {
-		shimmer.Text(c, tk, func() ui.Element {
-			return ui.Text(c, text).SingleLine().FontSize(14)
+		return shimmer.Text(tk, func() ui.Element {
+			return ui.Text(text).Style(s.SingleLine(true), s.FontSize(14), s.GroupHover(s.TextColor(tk.Foreground)))
 		})
-		return ui.Element{}
 	}
-	fg := tk.MutedForeground
-	if st.hover {
-		fg = tk.Foreground
+	attrs := []s.Attr{s.FontSize(14), s.TextColor(tk.MutedForeground)}
+	if st.interactive {
+		attrs = append(attrs, s.GroupHover(s.TextColor(tk.Foreground)))
 	}
-	e := ui.Text(c, text).FontSize(14).TextColor(fg)
 	if st.link {
-		e.Underline().UnderlineOffset(3)
+		attrs = append(attrs, s.Underline(true), s.UnderlineOffset(3))
 	}
 	if st.variant == Separator {
-		e.Shrink(0)
+		attrs = append(attrs, s.Shrink(0))
 	}
-	return e
+	return ui.Text(text).Style(attrs...)
 }

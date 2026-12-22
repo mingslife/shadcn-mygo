@@ -4,6 +4,7 @@
 package attachment
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/shimmer"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
@@ -49,65 +50,54 @@ type Props struct {
 	// Vertical stacks the media above the content, as orientation="vertical":
 	// a 120 wide card whose media fills its width.
 	Vertical bool
-	// Removable shows the × action at all times, as the docs; the click
-	// reports through Attachment's second result.
+	// Removable shows the × action at all times, as the docs; its click is
+	// reported through OnRemove.
 	Removable bool
 	// Actions builds extra action buttons beside the × (e.g. retry or copy).
 	Actions func()
+	// OnClick runs when the full-card trigger is clicked (AttachmentTrigger).
+	OnClick func()
+	// OnRemove runs when the × action is clicked.
+	OnRemove func()
 }
 
 // Group lays the cards on a horizontally scrollable, snapping row with an
 // edge fade, as AttachmentGroup: gap 12, hidden scrollbars, every card a
-// snap start, and edge fades that reveal as the row scrolls away from an
-// end. s keeps the row's scroll place across frames.
-func Group(c *ui.Context, s *ui.ScrollState, content func()) ui.Element {
-	e := ui.ScrollHorizontal(c).Padding(4, 4).Gap(12).
-		ScrollSnap(ui.SnapMandatory).Scrollbars(false).TrackScroll(s)
+// snap start. s keeps the row's scroll place.
+func Group(s *ui.ScrollState, content func()) ui.Element {
+	e := ui.ScrollView().Style(
+		style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
+		style.Padding(4, 4), style.Gap(12),
+	).ScrollSnap(style.SnapMandatory).Scrollbars(false).TrackScroll(s)
 	e.Children(content)
-	// scroll-fade-x: fades min(12%, 40px) wide, revealed over the first and
-	// last 96px of scroll; the end the row rests at stays crisp.
-	if w := e.Bounds().W; w > 0 {
-		size := min(0.12*w, 40) / w
-		at := func(v float32) float32 { return max(0, min(1, v)) }
-		fs := at(s.X/96) * size
-		fe := at((s.MaxX-s.X)/96) * size
-		black := ui.RGB(0, 0, 0)
-		e.MaskLinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-			{Color: ui.Transparent, At: 0},
-			{Color: black, At: fs},
-			{Color: black, At: 1 - fe},
-			{Color: ui.Transparent, At: 1},
-		}})
-	}
 	return e
 }
 
 // Action draws one icon-only action button (24 square, fully rounded), as
-// AttachmentAction; clicked reports its press. Give label for assistive
-// technology. Hover fills the circle with muted (muted/50 in dark), as the
-// ghost button's hover:bg-muted.
-func Action(c *ui.Context, icon *ui.SVG, label string) bool {
-	tk := theme.TokensOf(c)
-	x := ui.Row(c).Size(24, 24).Center().Radius(12).
-		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label(label)
-	if x.Hovered() {
-		bg := tk.Muted
-		if tk.Dark {
-			bg = tk.Muted.Alpha(0.5)
-		}
-		x.Background(bg)
-	}
+// AttachmentAction. Give label for assistive technology. Hover fills the
+// circle with muted (muted/50 in dark), as the ghost button's hover:bg-muted.
+func Action(icon *ui.SVG, label string) ui.Element {
+	x := ui.Row().Style(
+		style.Width(24), style.Height(24), style.Align(style.Center), style.Justify(style.Center),
+		style.Radius(12), style.Cursor(style.CursorPointer), style.NoShrink(true),
+		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if t.Dark {
+				return t.Muted.Alpha(0.5)
+			}
+			return t.Muted
+		}))),
+	).FocusRing(false).Label(label)
 	x.Children(func() {
-		ui.Icon(c, icon).FontSize(12).TextColor(tk.Foreground)
+		ui.Icon(icon).Style(style.FontSize(12), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })))
 	})
-	return x.Clicked()
+	return x
 }
 
-// Attachment draws the file card; removed reports the × click. The returned
-// element's Clicked is the full-card trigger (AttachmentTrigger): actions sit
-// above it and take their own clicks.
-func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
+// Attachment draws the file card. The returned element's OnClick is the
+// full-card trigger (AttachmentTrigger): actions sit above it and take their
+// own clicks.
+func Attachment(p Props) ui.Element {
+	tk := theme.TokensOf()
 	// Uniform padding on all sides, as nova's p-2 / p-1.5 / p-1 whenever a
 	// media box is present (which it always is here).
 	pad, media, radius := float32(8), float32(40), tk.Radius*1.8
@@ -120,65 +110,86 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 		pad, media, radius, gap = 4, 28, tk.Radius+4, 6
 		titleSize = 12
 	}
-	build := ui.Column
-	if !p.Vertical {
-		build = ui.Row
+	var e ui.Element
+	if p.Vertical {
+		e = ui.Column()
+	} else {
+		e = ui.Row()
 	}
 	// No title and no description means no content slot: a media-only card,
 	// as <Attachment><AttachmentMedia variant="image">… alone.
 	hasContent := p.Title != "" || p.Description != ""
-	e := build(c).AlignItems(ui.Center).Gap(gap).Padding(pad, pad).
-		Radius(radius).Background(tk.Background).MinWidth(160).Shrink(0).
-		Cursor(ui.CursorPointer).Focusable().Label(p.Title).SnapAlignX(ui.Start)
+	e.Style(
+		style.Align(style.Center), style.Gap(gap), style.Padding(pad),
+		style.Radius(radius),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+		style.MinWidth(160), style.NoShrink(true), style.Cursor(style.CursorPointer), style.SnapAlignX(style.Start),
+	)
 	if p.Vertical {
 		// rhea: w-24 media-only, w-30 with content.
 		w := float32(120)
 		if !hasContent {
 			w = 96
 		}
-		e.Width(w).MinWidth(0).AlignItems(ui.Start)
+		e.Style(style.Direction(style.Vertical), style.Align(style.Start), style.Width(w), style.MinWidth(0))
+	} else {
+		e.Style(style.Direction(style.Horizontal))
 	}
-	border := tk.Border
-	if p.State == Error {
-		border = tk.Destructive.Alpha(0.3)
-	}
+	border := theme.Adaptive(func(t *theme.Tokens) style.Color {
+		if p.State == Error {
+			return t.Destructive.Alpha(0.3)
+		}
+		return t.Border
+	})
 	if p.State == Idle {
 		r := radius
 		e.Draw(func(pt *ui.Painter, rect ui.Rect) {
 			pt.StrokeDashed(ui.Rect{X: rect.X + 0.5, Y: rect.Y + 0.5, W: rect.W - 1, H: rect.H - 1},
-				border, r, 1)
+				tk.Border, r, 1)
 		})
 	} else {
-		e.Border(1, border)
+		e.Style(style.BorderWidth(1), style.BorderColor(border))
 	}
-	if e.Hovered() && p.State != Idle {
-		e.Background(tk.Muted.Alpha(0.5))
+	if p.State != Idle {
+		e.Style(style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted.Alpha(0.5) }))))
 	}
-	removed := false
+	e.Label(p.Title).Focusable()
+	if p.OnClick != nil {
+		e.OnClick(p.OnClick)
+	}
 	e.Children(func() {
-		m := ui.Row(c).Center().Radius(tk.Radius - 2).
-			Background(tk.Muted).Shrink(0)
+		mAttrs := []style.Attr{
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Radius(tk.Radius - 2),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })),
+			style.NoShrink(true),
+		}
 		if p.Vertical {
 			// No fixed size: the tile fills the card's width and stays square.
-			m = m.FillWidth().AspectRatio(1)
+			mAttrs = append(mAttrs, style.Width(style.Fill), style.AspectRatio(1))
 		} else {
-			m = m.Size(media, media)
+			mAttrs = append(mAttrs, style.Width(media), style.Height(media))
 		}
 		if p.Image != nil {
-			m.Clip()
+			mAttrs = append(mAttrs, style.Overflow(style.Clip))
 		}
-		iconColor := tk.Foreground
 		if p.State == Error {
-			m.Background(tk.Destructive.Alpha(0.1))
-			iconColor = tk.Destructive
+			mAttrs = append(mAttrs, style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Destructive.Alpha(0.1) })))
 		}
+		m := ui.Row().Style(mAttrs...)
+		iconColor := theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if p.State == Error {
+				return t.Destructive
+			}
+			return t.Foreground
+		})
 		m.Children(func() {
 			switch p.State {
 			case Uploading, Processing:
-				spinner.Spinner(c).TextColor(iconColor)
+				spinner.Spinner().Style(style.TextColor(iconColor))
 			default:
 				if p.Image != nil {
-					ui.Image(c, p.Image).Fill().Fit(ui.Cover)
+					ui.Image(func() ui.ImageSource { return p.Image }).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 				} else {
 					icon := p.Icon
 					if icon == nil {
@@ -188,31 +199,41 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 					if p.Vertical {
 						glyph = 24
 					}
-					ui.Icon(c, icon).FontSize(glyph).TextColor(iconColor)
+					ui.Icon(icon).Style(style.FontSize(glyph), style.TextColor(iconColor))
 				}
 			}
 		})
 		if hasContent {
-			col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
+			var col ui.Element
 			if p.Vertical {
-				col = ui.Column(c).Gap(2).FillWidth().MinWidth(0).PaddingX(4)
+				col = ui.Column().Style(style.Gap(2), style.Width(style.Fill), style.MinWidth(0), style.Padding(0, 4, 0, 4))
+			} else {
+				col = ui.Column().Style(style.Gap(2), style.Grow(1), style.MinWidth(0))
 			}
 			col.Children(func() {
 				title := func() ui.Element {
-					return ui.Text(c, p.Title).SingleLine().Ellipsis("…").FontSize(titleSize).FontWeight(500)
+					return ui.Text(p.Title).Style(
+						style.SingleLine(true), style.Ellipsis("…"),
+						style.FontSize(titleSize), style.FontWeight(500),
+						style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+					)
 				}
 				if p.State == Uploading || p.State == Processing {
-					shimmer.Text(c, tk, title)
+					shimmer.Text(tk, title)
 				} else {
-					title().TextColor(tk.Foreground)
+					title()
 				}
 				if p.Description != "" && p.Size != SizeXS {
-					dc := tk.MutedForeground
-					if p.State == Error {
-						dc = tk.Destructive.Alpha(0.8)
-					}
-					ui.Text(c, p.Description).SingleLine().Ellipsis("…").FontSize(descSize).
-						TextColor(dc)
+					dc := theme.Adaptive(func(t *theme.Tokens) style.Color {
+						if p.State == Error {
+							return t.Destructive.Alpha(0.8)
+						}
+						return t.MutedForeground
+					})
+					ui.Text(p.Description).Style(
+						style.SingleLine(true), style.Ellipsis("…"),
+						style.FontSize(descSize), style.TextColor(dc),
+					)
 				}
 			})
 		}
@@ -221,25 +242,31 @@ func Attachment(c *ui.Context, p Props) (ui.Element, bool) {
 			// as nova's cn-attachment-actions (absolute top-3 right-3,
 			// gap-1, above the trigger).
 			if p.Actions != nil || p.Removable {
-				ui.Row(c).Gap(4).Shrink(0).Absolute().Top(12).Right(12).Children(func() {
+				ui.Row().Style(style.Gap(4), style.NoShrink(true), style.Position(style.Absolute), style.Top(12), style.Right(12)).Children(func() {
 					if p.Actions != nil {
 						p.Actions()
 					}
 					if p.Removable {
-						removed = Action(c, xIcon, "Remove")
+						rm := Action(xIcon, "Remove")
+						if p.OnRemove != nil {
+							rm.OnClick(p.OnRemove)
+						}
 					}
 				})
 			}
 		} else {
 			if p.Actions != nil {
-				ui.Row(c).Gap(4).Shrink(0).Children(p.Actions)
+				ui.Row().Style(style.Gap(4), style.NoShrink(true)).Children(p.Actions)
 			}
 			if p.Removable {
-				removed = Action(c, xIcon, "Remove")
+				rm := Action(xIcon, "Remove")
+				if p.OnRemove != nil {
+					rm.OnClick(p.OnRemove)
+				}
 			}
 		}
 	})
-	return e, removed
+	return e
 }
 
 var (

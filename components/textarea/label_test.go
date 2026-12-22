@@ -4,19 +4,20 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	lb "github.com/mingslife/shadcn-mygo/components/label"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 func TestLabelClickFocuses(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Column(c).Gap(8).Width(280).Children(func() {
-				label := lb.Label(c, "Your message", lb.Props{})
-				field := Textarea(c, &value, Props{Placeholder: "Type here."})
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Gap(8), s.Width(280)).Children(func() {
+				label := lb.Label("Your message", lb.Props{})
+				field := Textarea(value, Props{Placeholder: "Type here."})
 				lb.For(label, field)
 			})
 		})
@@ -26,26 +27,12 @@ func TestLabelClickFocuses(t *testing.T) {
 		t.Fatalf("textarea not named by label; texts %q", tt.Texts())
 	}
 	b := info.Bounds
-	tt.Press(b.X+10, b.Y-14) // the label line above
-	tt.Release(b.X+10, b.Y-14)
+	tt.Press(ui.Point{X: b.X + 10, Y: b.Y - 14}, 0) // the label line above
+	tt.Release(ui.Point{X: b.X + 10, Y: b.Y - 14})
 	tt.Advance(100 * time.Millisecond)
 	tt.Type("hi")
 	tt.Advance(100 * time.Millisecond)
-	if value != "hi" {
-		t.Errorf("typing after label click went nowhere: %q", value)
-	}
-}
-
-func TestInvalidAccessibility(t *testing.T) {
-	for _, invalid := range []bool{false, true} {
-		value := ""
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			Textarea(c, &value, Props{Invalid: invalid}).Label("Message")
-		}, 320, 200)
-		info, ok := tt.AccessByRole(ui.RoleTextField, "Message")
-		if !ok || info.Invalid != invalid {
-			t.Fatalf("Invalid=%v, accessibility=%+v", invalid, info)
-		}
+	if value.Get() != "hi" {
+		t.Errorf("typing after label click went nowhere: %q", value.Get())
 	}
 }

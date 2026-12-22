@@ -4,6 +4,7 @@
 package bubble
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -77,155 +78,191 @@ type Props struct {
 	// BubbleContent children (a collapsible, say).
 	Content func()
 	// Interactive renders the content as a button: focusable, hovered and
-	// reporting a click through Bubble's second result.
+	// reporting a click through OnClick.
 	Interactive bool
 	// Href opens the url when the bubble is clicked, as render={<a>}; it
 	// implies Interactive.
 	Href string
+	// OnClick runs when an interactive bubble is clicked.
+	OnClick func()
 }
 
 // Group stacks a conversation's bubbles, gap 8.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(8).FillWidth()
+func Group(content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(8), s.Width(s.Fill))
 	e.Children(content)
 	return e
 }
 
-// Bubble draws one balloon holding text; clicked reports the press of an
-// interactive bubble.
-func Bubble(c *ui.Context, p Props, text string) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
+// Bubble draws one balloon holding text.
+func Bubble(p Props, text string) ui.Element {
+	c := ui.Current()
+	tk := theme.TokensOf()
 	interactive := p.Interactive || p.Href != ""
-	e := ui.Column(c).Gap(0).Shrink(1).MinWidth(0).MaxWidthPercent(80)
+	attrs := []s.Attr{s.Gap(0), s.Shrink(1), s.MinWidth(0), s.MaxWidth(s.Percent(80))}
 	if p.Variant == Ghost {
-		e.MaxWidthPercent(100)
+		attrs = append(attrs, s.MaxWidth(s.Percent(100)))
 	}
 	if p.Align == End {
-		e.AlignSelf(ui.End)
+		attrs = append(attrs, s.AlignSelf(s.End))
 	} else {
-		e.AlignSelf(ui.Start)
+		attrs = append(attrs, s.AlignSelf(s.Start))
 	}
-	clicked := false
+	e := ui.Column().Style(attrs...)
 	e.Children(func() {
-		build := ui.Column
+		var box ui.Element
 		if interactive {
-			build = ui.ButtonBase
+			box = ui.ButtonBase()
+		} else {
+			box = ui.Column()
 		}
-		box := build(c).Radius(tk.Radius * 2.2).Padding(10, 12).Shrink(1).MinWidth(0).
-			Border(1, ui.Transparent)
+		boxAttrs := []s.Attr{
+			s.Radius(tk.Radius * 2.2), s.Padding(10, 12), s.Shrink(1), s.MinWidth(0),
+			s.BorderWidth(1), s.BorderColor(s.Transparent),
+		}
 		if interactive {
-			box.Cursor(ui.CursorPointer).Label(text)
+			boxAttrs = append(boxAttrs, s.Cursor(s.CursorPointer))
+			box.Label(text)
 		}
-		fg := tk.Foreground
-		hovered := interactive && box.Hovered()
-		_, pc, ph := theme.OKLCHOf(tk.Primary)
+		fg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
 		switch p.Variant {
 		case Default:
-			bg := tk.Primary
-			if hovered {
-				bg = tk.Primary.Alpha(0.8)
+			base := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Primary })
+			hover := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Primary.Alpha(0.8) })
+			boxAttrs = append(boxAttrs, s.Background(base))
+			if interactive {
+				boxAttrs = append(boxAttrs, s.Hover(s.Background(hover)))
 			}
-			box.Background(bg)
-			fg = tk.PrimaryForeground
+			fg = theme.Adaptive(func(t *theme.Tokens) s.Color { return t.PrimaryForeground })
 		case Secondary:
-			bg := tk.Secondary
-			if hovered {
-				bg = tk.Secondary.MixOklab(tk.Foreground, 0.05)
+			base := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Secondary })
+			hover := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Secondary.MixOklab(t.Foreground, 0.05) })
+			boxAttrs = append(boxAttrs, s.Background(base))
+			if interactive {
+				boxAttrs = append(boxAttrs, s.Hover(s.Background(hover)))
 			}
-			box.Background(bg)
-			fg = tk.SecondaryForeground
+			fg = theme.Adaptive(func(t *theme.Tokens) s.Color { return t.SecondaryForeground })
 		case Muted:
-			bg := tk.Muted
-			if hovered {
-				bg = tk.Muted.MixOklab(tk.Foreground, 0.05)
+			base := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })
+			hover := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted.MixOklab(t.Foreground, 0.05) })
+			boxAttrs = append(boxAttrs, s.Background(base))
+			if interactive {
+				boxAttrs = append(boxAttrs, s.Hover(s.Background(hover)))
 			}
-			box.Background(bg)
 		case Tinted:
-			l, ca := 0.93, 0.4
-			if tk.Dark {
-				l, ca = 0.3, 0.4
-			}
-			bg := theme.OKLCH(l, pc*ca, ph)
-			if hovered {
-				hl, hc := 0.88, 0.5
-				if tk.Dark {
-					hl, hc = 0.35, 0.5
+			base := theme.Adaptive(func(t *theme.Tokens) s.Color {
+				_, pc, ph := theme.OKLCHOf(t.Primary)
+				if t.Dark {
+					return theme.OKLCH(0.3, pc*0.4, ph)
 				}
-				bg = theme.OKLCH(hl, pc*hc, ph)
+				return theme.OKLCH(0.93, pc*0.4, ph)
+			})
+			hover := theme.Adaptive(func(t *theme.Tokens) s.Color {
+				_, pc, ph := theme.OKLCHOf(t.Primary)
+				if t.Dark {
+					return theme.OKLCH(0.35, pc*0.5, ph)
+				}
+				return theme.OKLCH(0.88, pc*0.5, ph)
+			})
+			boxAttrs = append(boxAttrs, s.Background(base))
+			if interactive {
+				boxAttrs = append(boxAttrs, s.Hover(s.Background(hover)))
 			}
-			box.Background(bg)
 		case Outline:
-			bg := tk.Background
-			if hovered {
-				bg = tk.Muted
+			boxAttrs = append(boxAttrs,
+				s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+				s.BorderColor(tk.Border),
+			)
+			if interactive {
+				boxAttrs = append(boxAttrs, s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted }))))
 			}
-			box.Background(bg).Border(1, tk.Border)
 		case Ghost:
-			box.Radius(0).Padding(0)
-			if hovered {
-				bg := tk.Muted
-				if tk.Dark {
-					bg = tk.Muted.Alpha(0.5)
-				}
-				box.Background(bg)
+			boxAttrs = append(boxAttrs, s.Radius(0), s.Padding(0))
+			if interactive {
+				boxAttrs = append(boxAttrs, s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
+					if t.Dark {
+						return t.Muted.Alpha(0.5)
+					}
+					return t.Muted
+				}))))
 			}
 		case Destructive:
-			a := float32(0.1)
-			if tk.Dark {
-				a = 0.2
+			base := theme.Adaptive(func(t *theme.Tokens) s.Color {
+				a := float32(0.1)
+				if t.Dark {
+					a = 0.2
+				}
+				return theme.Over(t.Background, t.Destructive.Alpha(a))
+			})
+			hover := theme.Adaptive(func(t *theme.Tokens) s.Color {
+				a := float32(0.2)
+				if t.Dark {
+					a = 0.3
+				}
+				return theme.Over(t.Background, t.Destructive.Alpha(a))
+			})
+			boxAttrs = append(boxAttrs, s.Background(base))
+			if interactive {
+				boxAttrs = append(boxAttrs, s.Hover(s.Background(hover)))
 			}
-			if hovered {
-				a += 0.1
-			}
-			box.Background(theme.Over(tk.Background, tk.Destructive.Alpha(a)))
-			fg = tk.Destructive
+			fg = theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Destructive })
 		}
 		if p.Align == End {
-			box.AlignSelf(ui.End)
+			boxAttrs = append(boxAttrs, s.AlignSelf(s.End))
 		}
+		box.Style(boxAttrs...)
 		box.Children(func() {
 			if p.Content != nil {
 				p.Content()
 			} else if text != "" {
-				ui.Text(c, text).FontSize(14).LineHeight(1.625).TextColor(fg)
+				ui.Text(text).Style(s.FontSize(14), s.LineHeight(1.625), s.TextColor(fg))
 			}
 		})
 		if interactive {
-			clicked = box.Clicked()
-			if clicked && p.Href != "" {
-				c.OpenURL(p.Href)
-			}
+			href := p.Href
+			click := p.OnClick
+			box.OnClick(func() {
+				if href != "" {
+					c.OpenURL(href)
+				}
+				if click != nil {
+					click()
+				}
+			})
 		}
 		if p.Reactions != "" || p.ReactionsContent != nil {
 			// The chip overlaps the edge: ring-3 card around a muted pill,
 			// shifted three quarters of its height past the side.
-			chip := ui.Row(c).Radius(999).Background(tk.Card).Padding(3).
-				Absolute().ZIndex(1).Shrink(0)
+			chipAttrs := []s.Attr{
+				s.Radius(999), s.Background(tk.Card), s.Padding(3),
+				s.Position(s.Absolute), s.ZIndex(1), s.NoShrink(true),
+			}
 			if p.ReactionsAlign == ReactionsStart {
-				chip.Left(12)
+				chipAttrs = append(chipAttrs, s.Left(12))
 			} else {
-				chip.Right(12)
+				chipAttrs = append(chipAttrs, s.Right(12))
 			}
 			if p.ReactionsSide == Top {
-				chip.Top(0).TranslatePercent(0, -75)
+				chipAttrs = append(chipAttrs, s.Top(0), s.TranslatePercent(0, -75))
 			} else {
-				chip.Bottom(0).TranslatePercent(0, 75)
+				chipAttrs = append(chipAttrs, s.Bottom(0), s.TranslatePercent(0, 75))
 			}
+			chip := ui.Row().Style(chipAttrs...)
 			chip.Children(func() {
-				inner := ui.Row(c).Center().Gap(4).Radius(999).Background(tk.Muted).
-					Padding(2, 6)
+				innerAttrs := []s.Attr{s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Radius(999), s.Background(tk.Muted), s.Padding(2, 6)}
 				if p.ReactionsContent != nil {
-					inner.Padding(0)
+					innerAttrs = append(innerAttrs, s.Padding(0))
 				}
+				inner := ui.Row().Style(innerAttrs...)
 				inner.Children(func() {
 					if p.ReactionsContent != nil {
 						p.ReactionsContent()
 					} else {
-						ui.Text(c, p.Reactions).SingleLine().FontSize(14).TextColor(tk.Foreground)
+						ui.Text(p.Reactions).Style(s.SingleLine(true), s.FontSize(14), s.TextColor(tk.Foreground))
 					}
 				})
 			})
 		}
 	})
-	return e, clicked
+	return e
 }

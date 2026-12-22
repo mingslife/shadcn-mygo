@@ -4,6 +4,7 @@
 package avatar
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -29,7 +30,7 @@ type Props struct {
 	// BadgeIcon draws inside the badge; Small hides it, as the docs.
 	BadgeIcon *ui.SVG
 	// BadgeColor overrides the badge fill; the zero color is primary.
-	BadgeColor ui.Color
+	BadgeColor style.Color
 	// Ring draws the 2px background ring AvatarGroup puts around its
 	// members; give it to every member of a Group.
 	Ring bool
@@ -48,35 +49,34 @@ func boxOf(s Size) float32 {
 }
 
 // Avatar draws the circle.
-func Avatar(c *ui.Context, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func Avatar(p Props) ui.Element {
+	tk := theme.TokensOf()
 	box := boxOf(p.Size)
 	ring := float32(0)
 	if p.Ring {
 		ring = 2
 	}
-	e := ui.Box(c).Size(box+2*ring, box+2*ring).Radius(999).Center().Shrink(0)
+	e := ui.Box().Style(style.Width(box+2*ring), style.Height(box+2*ring), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 	if p.Ring {
-		e.Background(tk.Background)
+		e.Style(style.Background(tk.Background))
 	}
 	e.Children(func() {
-		inner := ui.Box(c).Size(box, box).Radius(999).Clip().
-			Background(tk.Muted).Center()
+		inner := ui.Box().Style(style.Width(box), style.Height(box), style.Radius(999), style.Overflow(style.Clip), style.Background(tk.Muted), style.Align(style.Center), style.Justify(style.Center))
 		inner.Children(func() {
 			if p.Image != nil {
-				ui.Image(c, p.Image).Size(box, box).Fit(ui.Cover)
+				ui.Image(func() ui.ImageSource { return p.Image }).Fit(ui.Cover).Style(style.Width(box), style.Height(box))
 			} else if p.Fallback != "" {
 				fs := float32(14)
 				if p.Size == Small {
 					fs = 12
 				}
-				ui.Text(c, p.Fallback).FontSize(fs).TextColor(tk.MutedForeground)
+				ui.Text(p.Fallback).Style(style.FontSize(fs), style.TextColor(tk.MutedForeground))
 			}
 		})
 		// The hairline over the picture, as after:border-border.
 		inner.Draw(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1},
-				tk.Border, 999, 1)
+			pt.Border(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1},
+				tk.Border, 1, 999)
 		})
 		if p.Badge {
 			b := float32(10)
@@ -87,15 +87,14 @@ func Avatar(c *ui.Context, p Props) ui.Element {
 				b = 12
 			}
 			fill := p.BadgeColor
-			if fill == (ui.Color{}) {
+			if fill == (style.Color{}) {
 				fill = tk.Primary
 			}
 			// The ring-2 background halo, drawn outside the dot.
-			ui.Box(c).Size(b+4, b+4).Radius(999).Background(tk.Background).
-				Center().Absolute().Right(-2).Bottom(-2).Children(func() {
-				ui.Box(c).Size(b, b).Radius(999).Background(fill).Center().Children(func() {
+			ui.Box().Style(style.Width(b+4), style.Height(b+4), style.Radius(999), style.Background(tk.Background), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(-2), style.Bottom(-2)).Children(func() {
+				ui.Box().Style(style.Width(b), style.Height(b), style.Radius(999), style.Background(fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					if p.BadgeIcon != nil && p.Size != Small {
-						ui.Icon(c, p.BadgeIcon).FontSize(8).TextColor(tk.PrimaryForeground)
+						ui.Icon(p.BadgeIcon).Style(style.FontSize(8), style.TextColor(tk.PrimaryForeground))
 					}
 				})
 			})
@@ -106,8 +105,8 @@ func Avatar(c *ui.Context, p Props) ui.Element {
 
 // Group overlaps its members by 8 DIP, as AvatarGroup's -space-x-2. Give the
 // members Ring: true for the background ring the group draws around them.
-func Group(c *ui.Context, content func()) ui.Element {
-	return ui.Row(c).Gap(-12).Center().Children(content)
+func Group(content func()) ui.Element {
+	return ui.Row().Style(style.Gap(-12), style.Align(style.Center), style.Justify(style.Center)).Children(content)
 }
 
 // CountProps configures GroupCount.
@@ -122,13 +121,12 @@ type CountProps struct {
 
 // GroupCount draws the trailing count circle of a group, ringed like its
 // members, as AvatarGroupCount.
-func GroupCount(c *ui.Context, p CountProps) ui.Element {
-	tk := theme.TokensOf(c)
+func GroupCount(p CountProps) ui.Element {
+	tk := theme.TokensOf()
 	box := boxOf(p.Size)
-	e := ui.Box(c).Size(box+4, box+4).Radius(999).Background(tk.Background).
-		Center().Shrink(0)
+	e := ui.Box().Style(style.Width(box+4), style.Height(box+4), style.Radius(999), style.Background(tk.Background), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 	e.Children(func() {
-		ui.Box(c).Size(box, box).Radius(999).Background(tk.Muted).Center().Children(func() {
+		ui.Box().Style(style.Width(box), style.Height(box), style.Radius(999), style.Background(tk.Muted), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			if p.Icon != nil {
 				glyph := float32(16)
 				switch p.Size {
@@ -137,9 +135,9 @@ func GroupCount(c *ui.Context, p CountProps) ui.Element {
 				case Large, ExtraLarge:
 					glyph = 20
 				}
-				ui.Icon(c, p.Icon).FontSize(glyph).TextColor(tk.MutedForeground)
+				ui.Icon(p.Icon).Style(style.FontSize(glyph), style.TextColor(tk.MutedForeground))
 			} else {
-				ui.Text(c, p.Text).FontSize(14).TextColor(tk.MutedForeground)
+				ui.Text(p.Text).Style(style.FontSize(14), style.TextColor(tk.MutedForeground))
 			}
 		})
 	})

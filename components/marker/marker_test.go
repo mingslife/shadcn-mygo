@@ -3,6 +3,7 @@ package marker
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -13,12 +14,12 @@ var info = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width
 func TestVariants(t *testing.T) {
 	for _, v := range []Variant{Default, Separator, Border} {
 		v := v
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				Marker(c, v, func() {
-					Icon(c, info)
-					Content(c, "Verified")
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+				Marker(v, func() {
+					Icon(info)
+					Content("Verified")
 				})
 			})
 		}, 320, 120)
@@ -49,11 +50,11 @@ func TestVariants(t *testing.T) {
 // With(Status) marks the row as a live region, and the icon stays out of the
 // accessibility tree while the content names it.
 func TestStatusAndDecorativeIcon(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			With(c, Props{Status: true}, func() {
-				Content(c, "Compacting conversation")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			With(Props{Status: true}, func() {
+				Content("Compacting conversation")
 			})
 		})
 	}, 400, 200)
@@ -66,19 +67,19 @@ func TestStatusAndDecorativeIcon(t *testing.T) {
 // The separator variant keeps its text whole between the rules, and the
 // column variant stacks the parts.
 func TestColumnStacks(t *testing.T) {
-	var icon, text ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			With(c, Props{Column: true}, func() {
-				e := Icon(c, ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>`)))
-				icon = e.LayoutBounds()
-				Content(c, "Syncing completed")
+	var iconEl ui.Element
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			With(Props{Column: true}, func() {
+				iconEl = Icon(ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>`)))
+				Content("Syncing completed")
 			})
 		})
 	}, 400, 200)
 	tt.Frame()
-	text, _ = tt.Find("Syncing completed")
+	icon := iconEl.LayoutBounds()
+	text, _ := tt.Find("Syncing completed")
 	if !(text.Y > icon.Y) {
 		t.Errorf("the text at y=%v is not below the icon at y=%v", text.Y, icon.Y)
 	}
@@ -91,19 +92,19 @@ func TestColumnStacks(t *testing.T) {
 // On an interactive marker the whole row is the trigger: hovering the icon
 // brightens both the icon and the text, as currentColor inheritance does.
 func TestInteractiveHoverBrightensRow(t *testing.T) {
-	var icon ui.Rect
+	var iconEl ui.Element
 	glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>`))
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			With(c, Props{Button: true}, func() {
-				icon = Icon(c, glyph).LayoutBounds()
-				Content(c, "Revert this change")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			With(Props{Button: true}, func() {
+				iconEl = Icon(glyph)
+				Content("Revert this change")
 			})
 		})
 	}, 400, 200)
 	tt.Frame()
-	tt.Frame()
+	icon := iconEl.LayoutBounds()
 	text, _ := tt.Find("Revert this change")
 	darkest := func(r ui.Rect) uint8 {
 		img := tt.Image()
@@ -119,7 +120,7 @@ func TestInteractiveHoverBrightensRow(t *testing.T) {
 	}
 	iconOff, textOff := darkest(icon), darkest(text)
 	// Hover the icon itself: it is part of the trigger area.
-	tt.Move(icon.X+icon.W/2, icon.Y+icon.H/2)
+	tt.MoveTo(ui.Point{X: icon.X + icon.W/2, Y: icon.Y + icon.H/2})
 	tt.Frame()
 	iconOn, textOn := darkest(icon), darkest(text)
 	if iconOn >= iconOff || textOn >= textOff {

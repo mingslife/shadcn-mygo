@@ -3,6 +3,7 @@ package attachment
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -10,16 +11,15 @@ import (
 // The card draws its title and size, and the hover × reports the removal.
 func TestRemove(t *testing.T) {
 	removed := false
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Group(c, &scroll, func() {
-				if _, x := Attachment(c, Props{
+	scroll := ui.NewScrollState()
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Group(scroll, func() {
+				Attachment(Props{
 					Title: "report.pdf", Description: "2.4 MB", Removable: true,
-				}); x {
-					removed = true
-				}
+					OnRemove: func() { removed = true },
+				})
 			})
 		})
 	}, 480, 160)
@@ -27,7 +27,7 @@ func TestRemove(t *testing.T) {
 		t.Fatal("the card's texts are not drawn")
 	}
 	card, _ := tt.Find("report.pdf")
-	tt.Move(card.X+10, card.Y+card.H/2)
+	tt.MoveTo(ui.Point{X: card.X + 10, Y: card.Y + card.H/2})
 	tt.Frame()
 	if err := tt.Click("Remove"); err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package kbd
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -10,14 +11,15 @@ import (
 // A key cap is a 20 tall box in the muted color, and a group puts the caps of a
 // combination on a row with 4 between them.
 func TestCapsAndGroup(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			Kbd(c, "⌘")
-			Group(c, func() {
-				Kbd(c, "⇧")
-				Kbd(c, "⌘")
-				Kbd(c, "P")
+	var capEl ui.Element
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			capEl = Kbd("⌘")
+			Group(func() {
+				Kbd("⇧")
+				Kbd("⌘")
+				Kbd("P")
 			})
 		})
 	}, 300, 120)
@@ -25,10 +27,9 @@ func TestCapsAndGroup(t *testing.T) {
 	if !ok {
 		t.Fatal("the cap is not drawn")
 	}
-	// Find gives the label's box, so the cap's own 20 tall box shows as the
-	// muted fill above and below it.
+	b := capEl.LayoutBounds()
 	img := tt.Image()
-	above := img.RGBAAt(int(r.X), int(r.Y-2))
+	above := img.RGBAAt(int(b.X+2), int(b.Y+1))
 	if above.R > 250 && above.G > 250 && above.B > 250 {
 		t.Errorf("the cap has no box around its label: %+v", above)
 	}
@@ -46,10 +47,10 @@ func TestCapsAndGroup(t *testing.T) {
 // InTooltip swaps the muted fill for a translucent wash of the background and
 // the background color as text, so the cap reads on the tooltip's surface.
 func TestInTooltip(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			KbdWith(c, "S", Props{InTooltip: true})
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			KbdWith("S", Props{InTooltip: true})
 		})
 	}, 300, 120)
 	r, ok := tt.Find("S")

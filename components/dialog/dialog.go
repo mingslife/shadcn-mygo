@@ -1,11 +1,13 @@
 // Package dialog is the shadcn/ui Dialog for MyGo: a modal panel over a
-// frosted backdrop, bound to the caller's open flag. Clicking the backdrop or
-// pressing Escape sets *open to false.
+// frosted backdrop, bound to the caller's open signal. Clicking the backdrop
+// or pressing Escape sets open to false.
 package dialog
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/button"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/components/internal/modal"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -23,20 +25,31 @@ var closeIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 
 const padding = 16
 
-// Dialog shows the modal while *open, building content inside the panel. The
-// panel and its frosted dim fade in over 100 ms, and fade out again when the
-// flag clears, before the dialog goes.
-func Dialog(c *ui.Context, open *bool, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
+// Dialog shows the modal while open is true, building content inside the
+// panel. The panel and its frosted dim fade in over 100 ms, and fade out
+// again when the signal clears, before the dialog goes.
+func Dialog(open *ui.Signal[bool], p Props, content func()) {
+	tk := theme.TokensOf()
 	w := p.Width
 	if w == 0 {
 		w = 384
 	}
-	ww, _ := c.Size()
-	return modal.Show(c, open, 0, func(panel ui.Element, away float32) {
-		panel.Width(w).MaxWidth(max(0, ww-2*padding)).Padding(padding).Gap(16).
-			Radius(tk.Radius+4).Clip().Background(tk.Popover).
-			Border(1, tk.Foreground.Alpha(0.1)).TextColor(tk.Foreground).FontSize(14)
+	ww := ui.Current().Size()
+	rtl := direction.RTL()
+	modal.Show(open, 0, func(panel ui.Element, away func() float32) {
+		panel.Style(
+			s.Width(w),
+			s.MaxWidth(func() s.Length { return s.Px(max(0, ww.Get().Width-2*padding)) }),
+			s.Padding(padding),
+			s.Gap(16),
+			s.Radius(tk.Radius+4),
+			s.Overflow(s.Clip),
+			s.Background(tk.Popover),
+			s.BorderWidth(1),
+			s.BorderColor(tk.Foreground.Alpha(0.1)),
+			s.TextColor(tk.Foreground),
+			s.FontSize(14),
+		)
 		modal.SetOpacity(panel, away)
 		modal.SetZoom(panel, away)
 		if p.Title != "" {
@@ -47,39 +60,45 @@ func Dialog(c *ui.Context, open *bool, p Props, content func()) ui.Element {
 			if p.HideClose {
 				return
 			}
-			close := button.Button(c, "", button.ButtonProps{
+			close := button.Button("", button.ButtonProps{
 				Variant: button.Ghost, Size: button.SizeIconSM, Icon: closeIcon, Title: "Close",
-			}).Absolute().Top(8).End(8)
-			if close.Clicked() {
-				*open = false
-				c.Invalidate()
+			})
+			if rtl {
+				close.Style(s.Position(s.Absolute), s.Top(8), s.Left(8))
+			} else {
+				close.Style(s.Position(s.Absolute), s.Top(8), s.Right(8))
 			}
+			close.OnClick(func() {
+				open.Set(false)
+			})
 		})
 	})
 }
 
 // Header draws the title and description block.
-func Header(c *ui.Context, title, description string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).Gap(8)
+func Header(title, description string) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Column().Style(s.Gap(8))
 	e.Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(16).FontWeight(500).FixedLineHeight(16).TextColor(tk.Foreground)
+			ui.Text(title).Style(s.FontSize(16), s.FontWeight(500), s.FixedLineHeight(16), s.TextColor(tk.Foreground))
 		}
 		if description != "" {
-			ui.Text(c, description).FontSize(14).FixedLineHeight(20).TextColor(tk.MutedForeground)
+			ui.Text(description).Style(s.FontSize(14), s.FixedLineHeight(20), s.TextColor(tk.MutedForeground))
 		}
 	})
 	return e
 }
 
 // Footer spans the panel's padding and aligns actions to the logical end.
-func Footer(c *ui.Context, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).Gap(8).Justify(ui.End).Wrap().Shrink(0).
-		Margin(0, -padding, -padding, -padding).Padding(padding).
-		BorderWidth(1, 0, 0, 0).BorderColor(tk.Border).
-		Background(theme.Over(tk.Popover, tk.Muted.Alpha(0.5)))
+func Footer(content func()) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Row().Style(
+		s.Gap(8), s.Justify(s.End), s.Wrap(true), s.NoShrink(true),
+		s.Margin(0, -padding, -padding, -padding), s.Padding(padding),
+		s.BorderColor(tk.Border), s.Background(theme.Over(tk.Popover, tk.Muted.Alpha(0.5))),
+		s.BorderWidth(1, 0, 0, 0),
+	)
 	e.Children(content)
 	return e
 }

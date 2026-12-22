@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -49,24 +50,26 @@ func TestAddToRange(t *testing.T) {
 type harness struct {
 	t     *testing.T
 	tt    *ui.Tester
-	date  time.Time
-	month time.Time
-	rs    time.Time
-	re    time.Time
+	date  *ui.Signal[time.Time]
+	month *ui.Signal[time.Time]
+	rs    *ui.Signal[time.Time]
+	re    *ui.Signal[time.Time]
 }
 
 func newHarness(t *testing.T, mode Mode) *harness {
-	h := &harness{t: t}
-	h.date = time.Date(2026, time.December, 14, 0, 0, 0, 0, time.Local)
-	h.month = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.Local)
-	h.rs = time.Date(2026, time.December, 10, 0, 0, 0, 0, time.Local)
-	h.re = time.Date(2026, time.December, 14, 0, 0, 0, 0, time.Local)
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Calendar(c, &h.date, Props{
-				Mode: mode, Month: &h.month, Bordered: true,
-				RangeStart: &h.rs, RangeEnd: &h.re,
+	h := &harness{
+		t:     t,
+		date:  ui.NewSignal(time.Date(2026, time.December, 14, 0, 0, 0, 0, time.Local)),
+		month: ui.NewSignal(time.Date(2026, time.December, 1, 0, 0, 0, 0, time.Local)),
+		rs:    ui.NewSignal(time.Date(2026, time.December, 10, 0, 0, 0, 0, time.Local)),
+		re:    ui.NewSignal(time.Date(2026, time.December, 14, 0, 0, 0, 0, time.Local)),
+	}
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Calendar(h.date, Props{
+				Mode: mode, Month: h.month, Bordered: true,
+				RangeStart: h.rs, RangeEnd: h.re,
 			})
 		})
 	}, 400, 400)
@@ -83,40 +86,43 @@ func (h *harness) click(name string) {
 func TestSingleSelectAndNav(t *testing.T) {
 	h := newHarness(t, Single)
 	h.click("15")
-	if h.date.Day() != 15 {
-		t.Fatalf("select day = %v, want 15", h.date)
+	if h.date.Get().Day() != 15 {
+		t.Fatalf("select day = %v, want 15", h.date.Get())
 	}
 	h.click("Previous month")
-	if h.month.Month() != time.November {
-		t.Fatalf("prev month = %v, want November", h.month)
+	if h.month.Get().Month() != time.November {
+		t.Fatalf("prev month = %v, want November", h.month.Get())
 	}
 	h.click("Next month")
 	h.click("Next month")
-	if h.month.Month() != time.January || h.month.Year() != 2027 {
-		t.Fatalf("next months = %v, want January 2027", h.month)
+	if h.month.Get().Month() != time.January || h.month.Get().Year() != 2027 {
+		t.Fatalf("next months = %v, want January 2027", h.month.Get())
 	}
 }
 
 func TestRangeSelect(t *testing.T) {
 	h := newHarness(t, Range)
 	h.click("20")
-	if !sameDay(h.rs, time.Date(2026, time.December, 20, 0, 0, 0, 0, time.Local)) || !h.re.IsZero() {
-		t.Fatalf("range restart = %v..%v, want 20..zero", h.rs, h.re)
+	if !sameDay(h.rs.Get(), time.Date(2026, time.December, 20, 0, 0, 0, 0, time.Local)) || !h.re.Get().IsZero() {
+		t.Fatalf("range restart = %v..%v, want 20..zero", h.rs.Get(), h.re.Get())
 	}
 	h.click("24")
-	if h.re.Day() != 24 {
-		t.Fatalf("range end = %v, want 24", h.re)
+	if h.re.Get().Day() != 24 {
+		t.Fatalf("range end = %v, want 24", h.re.Get())
 	}
 }
 
 func TestPersianGridLabels(t *testing.T) {
-	h := &harness{t: t}
-	h.date = time.Date(2025, time.June, 12, 0, 0, 0, 0, time.Local)
-	h.month = h.date
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Calendar(c, &h.date, Props{Month: &h.month, Locale: "fa", Bordered: true})
+	d := time.Date(2025, time.June, 12, 0, 0, 0, 0, time.Local)
+	h := &harness{
+		t:     t,
+		date:  ui.NewSignal(d),
+		month: ui.NewSignal(d),
+	}
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Calendar(h.date, Props{Month: h.month, Locale: "fa", Bordered: true})
 		})
 	}, 400, 400)
 	texts := h.tt.Texts()

@@ -1,16 +1,17 @@
 // Package radiogroup is the shadcn/ui RadioGroup for MyGo: circles choosing
-// one value into the caller's string, each with a clickable label.
+// one value into the caller's string signal, each with a clickable label.
 package radiogroup
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 // Group opens the group's column with gap 8, items aligned at the start;
 // build Items inside content.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(8).AlignItems(ui.Start).Role(ui.RoleRadioGroup).Shrink(0)
+func Group(content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(8), s.Align(s.Start), s.NoShrink(true)).Role(ui.RoleRadioGroup)
 	e.Children(content)
 	return e
 }
@@ -39,21 +40,25 @@ type LabelProps struct {
 
 // Item draws one radio circle with a clickable label beside it, gap 12, as
 // the docs' RadioGroupItem with a Label.
-func Item(c *ui.Context, selected *string, value, label string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	row := ui.Row(c).Gap(12).AlignItems(ui.Center).Shrink(0)
+func Item(selected *ui.Signal[string], value, label string, p Props) ui.Element {
+	row := ui.Row().Style(s.Gap(12), s.Align(s.Center), s.NoShrink(true))
 	row.Children(func() {
-		circle := Control(c, selected, value, p)
+		circle := Control(selected, value, p)
 		if label == "" {
 			return
 		}
-		text := ui.Text(c, label).FontSize(14).FontWeight(500).TextColor(tk.Foreground)
-		if p.Invalid {
-			text.TextColor(tk.Destructive)
-		}
+		labelColor := theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if p.Invalid {
+				return t.Destructive
+			}
+			return t.Foreground
+		})
+		tAttrs := []s.Attr{s.FontSize(14), s.FontWeight(500), s.TextColor(labelColor)}
 		if p.Disabled {
-			text.Opacity(0.5)
-		} else {
+			tAttrs = append(tAttrs, s.Opacity(0.5))
+		}
+		text := ui.Text(label).Style(tAttrs...)
+		if !p.Disabled {
 			// Clicking the label chooses the item, as label[for].
 			circle.LabelledBy(text)
 		}
@@ -63,57 +68,62 @@ func Item(c *ui.Context, selected *string, value, label string, p Props) ui.Elem
 
 // ItemWithLabelWeight draws a field-style item with an explicitly weighted
 // label.
-func ItemWithLabelWeight(c *ui.Context, selected *string, value, label string, p Props, weight int) ui.Element {
-	return With(c, selected, value, LabelProps{Label: label, Normal: weight < 500}, p)
+func ItemWithLabelWeight(selected *ui.Signal[string], value, label string, p Props, weight int) ui.Element {
+	return With(selected, value, LabelProps{Label: label, Normal: weight < 500}, p)
 }
 
 // With draws the circle beside a label and optional description, as a
 // horizontal Field: gap 8, the parts top aligned when a description shows.
 // Card makes the whole frame clickable with the circle at its trailing edge.
-func With(c *ui.Context, selected *string, value string, lp LabelProps, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func With(selected *ui.Signal[string], value string, lp LabelProps, p Props) ui.Element {
+	tk := theme.TokensOf()
 	if lp.Card {
-		return labelCard(c, tk, selected, value, lp, p)
+		return labelCard(tk, selected, value, lp, p)
 	}
-	row := ui.Row(c).Gap(8).Shrink(0)
+	rowAttrs := []s.Attr{s.Gap(8), s.NoShrink(true)}
 	if lp.Description != "" {
-		row.AlignItems(ui.Start)
+		rowAttrs = append(rowAttrs, s.Align(s.Start))
 	} else {
-		row.AlignItems(ui.Center)
+		rowAttrs = append(rowAttrs, s.Align(s.Center))
 	}
+	row := ui.Row().Style(rowAttrs...)
 	row.Children(func() {
-		circle := Control(c, selected, value, p)
+		circle := Control(selected, value, p)
 		if lp.Description != "" {
-			circle.MarginTop(1)
+			circle.Style(s.MarginTop(1))
 		}
 		if lp.Label == "" && lp.Description == "" {
 			return
 		}
 		// The field fades each part once, as data-disabled on the docs' Field:
 		// circle 0.5 and text 0.5 — never nested, which would stack to 0.25.
-		col := ui.Column(c).Gap(2)
+		colAttrs := []s.Attr{s.Gap(2)}
 		if p.Disabled {
-			col.Opacity(0.5)
+			colAttrs = append(colAttrs, s.Opacity(0.5))
 		}
+		col := ui.Column().Style(colAttrs...)
 		col.Children(func() {
 			weight := 500
 			if lp.Normal {
 				weight = 400
 			}
-			color := tk.Foreground
-			if p.Invalid {
-				color = tk.Destructive
-			}
+			labelColor := theme.Adaptive(func(t *theme.Tokens) s.Color {
+				if p.Invalid {
+					return t.Destructive
+				}
+				return t.Foreground
+			})
 			if lp.Label != "" {
-				text := ui.Text(c, lp.Label).FontSize(14).FontWeight(weight).
-					LineHeight(1.375).TextColor(color)
+				text := ui.Text(lp.Label).Style(s.FontSize(14), s.FontWeight(weight), s.LineHeight(1.375), s.TextColor(labelColor))
 				if !p.Disabled {
 					circle.LabelledBy(text)
 				}
 			}
 			if lp.Description != "" {
-				desc := ui.Text(c, lp.Description).FontSize(14).LineHeight(1.5).
-					TextColor(tk.MutedForeground)
+				desc := ui.Text(lp.Description).Style(
+					s.FontSize(14), s.LineHeight(1.5),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+				)
 				circle.DescribedBy(desc)
 			}
 		})
@@ -123,40 +133,76 @@ func With(c *ui.Context, selected *string, value string, lp LabelProps, p Props)
 
 // labelCard frames the field as the docs' clickable FieldLabel: rounded
 // border, hover wash, and a primary tint once selected.
-func labelCard(c *ui.Context, tk *theme.Tokens, selected *string, value string, lp LabelProps, p Props) ui.Element {
-	on := *selected == value
-	bg, border := tk.Background, tk.Border
-	if on {
-		tint, edge := float32(0.05), float32(0.3)
-		if tk.Dark {
-			tint, edge = 0.1, 0.2
+func labelCard(tk *theme.Tokens, selected *ui.Signal[string], value string, lp LabelProps, p Props) ui.Element {
+	on := func() bool { return selected.Get() == value }
+	baseBg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })
+	tintBg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		alpha := float32(0.05)
+		if t.Dark {
+			alpha = 0.1
 		}
-		bg = theme.Over(tk.Background, tk.Primary.Alpha(tint))
-		border = theme.Over(tk.Background, tk.Primary.Alpha(edge))
+		return theme.Over(t.Background, t.Primary.Alpha(alpha))
+	})
+	hoverBg := theme.Adaptive(func(t *theme.Tokens) s.Color { return theme.Over(t.Background, t.Muted.Alpha(0.5)) })
+	baseBorder := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })
+	tintBorder := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		alpha := float32(0.3)
+		if t.Dark {
+			alpha = 0.2
+		}
+		return theme.Over(t.Background, t.Primary.Alpha(alpha))
+	})
+	ringColor := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })
+	ringBorder := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring })
+
+	cardAttrs := []s.Attr{
+		s.Gap(8), s.Align(s.Start), s.Padding(10), s.Width(s.Fill), s.Radius(tk.Radius),
+		s.BorderWidth(1),
+		s.Background(func() s.Color {
+			if on() {
+				return tintBg
+			}
+			return baseBg
+		}),
+		s.BorderColor(func() s.Color {
+			if on() {
+				return tintBorder
+			}
+			return baseBorder
+		}),
 	}
-	card := ui.Row(c).Gap(8).AlignItems(ui.Start).Padding(10).FillWidth().
-		Radius(tk.Radius).Border(1, border).Background(bg).Cursor(ui.CursorPointer)
 	if p.Disabled {
-		card.Cursor(ui.CursorDefault)
+		cardAttrs = append(cardAttrs, s.Cursor(s.CursorDefault))
+	} else {
+		cardAttrs = append(cardAttrs,
+			s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(hoverBg)),
+			s.FocusWithin(s.BorderColor(ringBorder), s.Shadow(s.BoxShadow{Spread: 3, Color: ringColor})),
+		)
 	}
-	var circle ui.Element
+	card := ui.Row().Style(cardAttrs...)
 	card.Children(func() {
-		col := ui.Column(c).Gap(2).Grow(1).MinWidth(0)
+		colAttrs := []s.Attr{s.Gap(2), s.Grow(1), s.MinWidth(0)}
 		if p.Disabled {
-			col.Opacity(0.5)
+			colAttrs = append(colAttrs, s.Opacity(0.5))
 		}
+		col := ui.Column().Style(colAttrs...)
 		var title, desc ui.Element
 		col.Children(func() {
 			if lp.Label != "" {
-				title = ui.Text(c, lp.Label).FontSize(14).FontWeight(500).
-					LineHeight(1.375).TextColor(tk.Foreground)
+				title = ui.Text(lp.Label).Style(
+					s.FontSize(14), s.FontWeight(500), s.LineHeight(1.375),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+				)
 			}
 			if lp.Description != "" {
-				desc = ui.Text(c, lp.Description).FontSize(14).LineHeight(1.5).
-					TextColor(tk.MutedForeground)
+				desc = ui.Text(lp.Description).Style(
+					s.FontSize(14), s.LineHeight(1.5),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+				)
 			}
 		})
-		circle = Control(c, selected, value, p).MarginTop(1)
+		circle := Control(selected, value, p).Style(s.Margin(1, 0, 0, 0))
 		if title.Valid() {
 			circle.LabelledBy(title)
 		}
@@ -165,60 +211,91 @@ func labelCard(c *ui.Context, tk *theme.Tokens, selected *string, value string, 
 		}
 	})
 	if !p.Disabled {
-		if !on && card.Hovered() {
-			card.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))
-		}
-		if circle.FocusVisible() {
-			card.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
-		}
-		card.OnClick(func() { *selected = value })
+		card.OnClick(func() { selected.Set(value) })
 	}
 	return card
 }
 
 // Control draws a radio without a built-in label, for custom layouts. Associate
 // a visible caption with LabelledBy or provide an accessible Label.
-func Control(c *ui.Context, selected *string, value string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	on := *selected == value
-	circle := ui.RadioBase(c, selected, value).Size(16, 16).Center().
-		Radius(999).Cursor(ui.CursorPointer).FocusRing(false)
-	border, bg := tk.Input, ui.Transparent
-	if tk.Dark {
-		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
-	}
-	if on {
-		border, bg = tk.Primary, tk.Primary
+func Control(selected *ui.Signal[string], value string, p Props) ui.Element {
+	on := func() bool { return selected.Get() == value }
+	checkedBg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Primary })
+	uncheckedBg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if t.Dark {
+			return theme.Over(t.Background, t.Input.Alpha(0.3))
+		}
+		return s.Transparent
+	})
+	borderOff := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Invalid {
+			if t.Dark {
+				return t.Destructive.Alpha(0.5)
+			}
+			return t.Destructive
+		}
+		return t.Input
+	})
+	invalidRing := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if t.Dark {
+			return t.Destructive.Alpha(0.4)
+		}
+		return t.Destructive.Alpha(0.2)
+	})
+	focusRing := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })
+	focusBorder := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Invalid {
+			if t.Dark {
+				return t.Destructive.Alpha(0.5)
+			}
+			return t.Destructive
+		}
+		return t.Ring
+	})
+
+	attrs := []s.Attr{
+		s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center),
+		s.Radius(999), s.BorderWidth(1),
+		s.Background(func() s.Color {
+			if on() {
+				return checkedBg
+			}
+			return uncheckedBg
+		}),
+		s.BorderColor(func() s.Color {
+			if on() {
+				return checkedBg
+			}
+			return borderOff
+		}),
 	}
 	if p.Invalid {
-		circle.Invalid(true)
-		// aria-invalid rings the circle at rest, as aria-invalid:ring-3; the
-		// checked circle keeps its primary border.
-		if !on {
-			border = tk.Destructive
-			if tk.Dark {
-				border = tk.Destructive.Alpha(0.5)
-			}
-		}
-		ring := tk.Destructive.Alpha(0.2)
-		if tk.Dark {
-			ring = tk.Destructive.Alpha(0.4)
-		}
-		circle.Shadow(0, 0, 0, 3, ring)
+		attrs = append(attrs, s.Shadow(s.BoxShadow{Spread: 3, Color: invalidRing}))
 	}
+	if p.Disabled {
+		attrs = append(attrs, s.Cursor(s.CursorDefault))
+	} else {
+		attrs = append(attrs,
+			s.Cursor(s.CursorPointer),
+			s.FocusVisible(
+				s.BorderColor(focusBorder),
+				s.Shadow(s.BoxShadow{Spread: 3, Color: focusRing}),
+			),
+		)
+	}
+	circle := ui.RadioBase(selected, value).Style(attrs...).FocusRing(false).Invalid(p.Invalid)
 	if p.Disabled {
 		// Disabled halves the opacity itself; an extra Opacity(0.5) would
 		// quarter it.
 		circle.Disabled(true)
 	}
-	circle.Background(bg).Border(1, border)
-	if !p.Disabled && circle.FocusVisible() {
-		circle.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
-	}
-	if on {
-		circle.Children(func() {
-			ui.Box(c).Size(8, 8).Radius(999).Background(tk.PrimaryForeground)
+	circle.Children(func() {
+		ui.Show(on, func() {
+			ui.Box().Style(
+				s.Width(8), s.Height(8), s.Radius(999),
+				s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.PrimaryForeground })),
+			)
 		})
-	}
+	})
 	return circle
 }

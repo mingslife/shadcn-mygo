@@ -4,6 +4,9 @@
 package trace
 
 import (
+	"time"
+
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/shimmer"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
@@ -26,26 +29,27 @@ const (
 
 // Trace stacks the steps. A Line can also be placed inside a button or link
 // element, leaving activation and accessibility to that enclosing element.
-func Trace(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(8).FillWidth().MinWidth(0)
+func Trace(content func()) ui.Element {
+	e := ui.Column().Style(style.Gap(8), style.Width(style.Fill), style.MinWidth(0))
 	e.Children(content)
 	return e
 }
 
 // Line draws one step: the icon, its title and a trailing description, as
 // a duration.
-func Line(c *ui.Context, icon *ui.SVG, title, desc string, s Status) ui.Element {
-	e := ui.Row(c).AlignItems(ui.Center).AlignSelf(ui.Start).
-		MaxWidthPercent(100).MinWidth(0).Gap(8).Shrink(1)
+func Line(icon *ui.SVG, title, desc string, s Status) ui.Element {
+	attrs := []style.Attr{style.Align(style.Center), style.AlignSelf(style.Start), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(8), style.Shrink(1)}
 	if s == Pending {
-		e.Opacity(0.6)
+		attrs = append(attrs, style.Opacity(0.6))
 	}
-	e.Children(func() { line(c, icon, title, desc, s, false) })
+	e := ui.Row().Style(attrs...)
+	e.Children(func() { line(icon, title, desc, s, false) })
 	return e
 }
 
-func line(c *ui.Context, icon *ui.SVG, title, desc string, s Status, hovered bool) {
-	tk := theme.TokensOf(c)
+func line(icon *ui.SVG, title, desc string, s Status, hovered bool) {
+	c := ui.Current()
+	tk := theme.TokensOf()
 	fg := tk.MutedForeground
 	if s == Error {
 		fg = tk.Destructive
@@ -53,70 +57,78 @@ func line(c *ui.Context, icon *ui.SVG, title, desc string, s Status, hovered boo
 		fg = tk.Foreground
 	}
 	if icon != nil {
-		ui.Icon(c, icon).FontSize(16).TextColor(fg).Shrink(0)
+		ui.Icon(icon).Style(style.FontSize(16), style.TextColor(fg), style.NoShrink(true))
 	} else if s == Running {
-		spinner.Spinner(c).FontSize(16).TextColor(fg).Shrink(0)
+		spinner.Spinner().Style(style.FontSize(16), style.TextColor(fg), style.NoShrink(true))
 	}
 	drawTitle := func() ui.Element {
-		return ui.Text(c, title).SingleLine().MinWidth(0).Shrink(1).FontSize(14).TextColor(fg)
+		return ui.Text(title).Style(style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.FontSize(14), style.TextColor(fg))
 	}
 	if s == Running && !c.Preferences().ReduceMotion {
-		ui.Box(c).MinWidth(0).Shrink(1).Clip().Children(func() {
-			shimmer.Text(c, tk, drawTitle)
+		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Overflow(style.Clip)).Children(func() {
+			shimmer.Text(tk, drawTitle)
 		})
 	} else {
 		drawTitle()
 	}
 	if desc != "" {
-		ui.Text(c, desc).SingleLine().Shrink(0).FontSize(14).
-			TextColor(tk.MutedForeground.Alpha(0.7))
+		ui.Text(desc).Style(style.SingleLine(true), style.NoShrink(true), style.FontSize(14), style.TextColor(tk.MutedForeground.Alpha(0.7)))
 	}
 }
 
+var chevronMotion = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)}
+
 // Collapsible draws a step folding its children behind a guide line; the
-// trigger toggles *open.
-func Collapsible(c *ui.Context, open *bool, icon *ui.SVG, title, desc string, s Status, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).FillWidth().MinWidth(0)
+// trigger toggles open.
+func Collapsible(open *ui.Signal[bool], icon *ui.SVG, title, desc string, s Status, content func()) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 	e.Children(func() {
-		parts := ui.CollapsibleBase(c, open)
-		trigger := parts.Trigger.AlignItems(ui.Center).AlignSelf(ui.Start).
-			Justify(ui.Start).Gap(4).MinWidth(0).MaxWidthPercent(100).Shrink(1).
-			Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(title).
-			Radius(tk.Radius).FocusRing(false)
+		parts := ui.CollapsibleBase(open)
+		trigger := parts.Trigger.Style(
+			style.Align(style.Center), style.AlignSelf(style.Start), style.Justify(style.Start),
+			style.Gap(4), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.Shrink(1),
+			style.Cursor(style.CursorPointer), style.Radius(tk.Radius),
+			style.FocusVisible(style.BorderWidth(1), style.BorderColor(tk.Ring), style.Shadow(style.BoxShadow{Spread: 3, Color: tk.Ring.Alpha(0.5)})),
+		).Role(ui.RoleButton).Label(title).FocusRing(false).Group()
 		if desc != "" {
 			trigger.Description(desc)
 		}
-		if trigger.FocusVisible() {
-			trigger.Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
-		}
-		hovered := trigger.Hovered()
 		trigger.Children(func() {
-			row := ui.Row(c).AlignItems(ui.Center).Gap(8).MinWidth(0).Shrink(1)
+			rowAttrs := []style.Attr{style.Align(style.Center), style.Gap(8), style.MinWidth(0), style.Shrink(1)}
 			if s == Pending {
-				row.Opacity(0.6)
+				rowAttrs = append(rowAttrs, style.Opacity(0.6))
 			}
-			row.Children(func() { line(c, icon, title, desc, s, hovered) })
+			row := ui.Row().Style(rowAttrs...)
+			row.Children(func() { line(icon, title, desc, s, false) })
 			fg := tk.MutedForeground
 			if s == Error {
 				fg = tk.Destructive
-			} else if hovered {
-				fg = tk.Foreground
+			} else {
+				// The chevron brightens with the row while the trigger is
+				// hovered, as group-hover:text-foreground.
+				fg = theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })
 			}
-			ui.Icon(c, chevron).FontSize(16).TextColor(fg).Shrink(0).
-				Rotate(90 * parts.Progress())
+			prog := ui.AnimateTo(func() float32 {
+				if open.Get() {
+					return 1
+				}
+				return 0
+			}, chevronMotion)
+			iconAttrs := []style.Attr{style.FontSize(16), style.TextColor(fg), style.NoShrink(true), style.Rotate(func() float32 { return 90 * prog.Get() })}
+			if s != Error {
+				iconAttrs = append(iconAttrs, style.GroupHover(style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground }))))
+			}
+			ui.Icon(chevron).Style(iconAttrs...)
 		})
-		panel := parts.Panel(func() {
-			inner := ui.Column(c).Gap(8).MarginStart(7).MarginBottom(4).
-				PaddingStart(16).PaddingEnd(4).MinWidth(0).
-				FillWidth().BorderWidth(0, 0, 0, 1).BorderColor(tk.Border)
+		parts.Panel(func(panel ui.Element) {
+			inner := ui.Column().Style(
+				style.Gap(8), style.MarginStart(7), style.Margin(0, 0, 4, 0),
+				style.PaddingStart(16), style.PaddingEnd(4), style.MinWidth(0), style.Width(style.Fill),
+				style.BorderColor(tk.Border), style.BorderWidth(0, 0, 0, 1),
+			)
 			inner.Children(content)
 		})
-		if panel.Valid() {
-			// Include the gap in the animated height so closing reaches zero
-			// without a final jump when the panel is removed.
-			panel.FillWidth().MinWidth(0).PaddingTop(8)
-		}
 	})
 	return e
 }

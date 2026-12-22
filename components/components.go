@@ -8,6 +8,7 @@
 package components
 
 import (
+	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/accordion"
 	"github.com/mingslife/shadcn-mygo/components/alert"
 	"github.com/mingslife/shadcn-mygo/components/alertdialog"
@@ -266,6 +267,9 @@ type CalendarProps = calendar.Props
 
 type CalendarDropdownState = calendar.DropdownState
 
+// CalendarNewDropdownState creates an initialized CalendarDropdownState.
+func CalendarNewDropdownState() *calendar.DropdownState { return calendar.NewDropdownState() }
+
 const (
 	CalendarSingle   = calendar.Single
 	CalendarRange    = calendar.Range
@@ -363,6 +367,9 @@ var (
 	ComboboxMultiple = combobox.Multiple
 )
 
+// ComboboxNewState creates an initialized ComboboxState.
+func ComboboxNewState() *combobox.State { return combobox.NewState() }
+
 type (
 	ComboboxProps = combobox.Props
 	ComboboxState = combobox.State
@@ -379,6 +386,9 @@ var (
 	CommandSeparator = command.Separator
 )
 
+// CommandNewState creates an initialized CommandState.
+func CommandNewState() *command.State { return command.NewState() }
+
 type (
 	CommandProps     = command.Props
 	CommandState     = command.State
@@ -389,8 +399,6 @@ type (
 var (
 	ContextMenu          = contextmenu.Area
 	ContextMenuItem      = contextmenu.Item
-	ContextMenuCheckItem = contextmenu.CheckItem
-	ContextMenuRadioItem = contextmenu.RadioItem
 	ContextMenuSubMenu   = contextmenu.SubMenu
 	ContextMenuSeparator = contextmenu.Separator
 	ContextMenuLabel     = contextmenu.Label
@@ -445,15 +453,12 @@ const (
 
 // Dropdown Menu
 var (
-	DropdownMenu              = dropdownmenu.Menu
-	DropdownMenuItem          = dropdownmenu.Item
-	DropdownMenuCheckItem     = dropdownmenu.CheckItem
-	DropdownMenuCheckItemWith = dropdownmenu.CheckItemWith
-	DropdownMenuRadioItem     = dropdownmenu.RadioItem
-	DropdownMenuSubMenu       = dropdownmenu.SubMenu
-	DropdownMenuSubMenuWith   = dropdownmenu.SubMenuWith
-	DropdownMenuSeparator     = dropdownmenu.Separator
-	DropdownMenuLabel         = dropdownmenu.Label
+	DropdownMenu            = dropdownmenu.Menu
+	DropdownMenuItem        = dropdownmenu.Item
+	DropdownMenuSubMenu     = dropdownmenu.SubMenu
+	DropdownMenuSubMenuWith = dropdownmenu.SubMenuWith
+	DropdownMenuSeparator   = dropdownmenu.Separator
+	DropdownMenuLabel       = dropdownmenu.Label
 )
 
 type (
@@ -639,8 +644,6 @@ var (
 	Menubar          = menubar.Bar
 	MenubarWidth     = menubar.BarWidth
 	MenubarItem      = menubar.Item
-	MenubarCheckItem = menubar.CheckItem
-	MenubarRadioItem = menubar.RadioItem
 	MenubarSubMenu   = menubar.SubMenu
 	MenubarSeparator = menubar.Separator
 	MenubarLabel     = menubar.Label
@@ -679,6 +682,7 @@ var (
 	MessageScrollerWith      = messagescroller.With
 	MessageScrollerItem      = messagescroller.Item
 	MessageScrollerRelease   = messagescroller.Release
+	MessageScrollerReset     = messagescroller.Reset
 	MessageScrollerToMessage = messagescroller.ScrollToMessage
 	MessageScrollerToEnd     = messagescroller.ScrollToEnd
 	MessageScrollerToStart   = messagescroller.ScrollToStart
@@ -897,7 +901,6 @@ var (
 	TableBody        = table.Body
 	TableFooter      = table.Footer
 	TableRow         = table.Row
-	TableSelectedRow = table.SelectedRow
 	TableHeaderCell  = table.HeaderCell
 	TableCell        = table.Cell
 	TableCellElement = table.CellElement
@@ -957,8 +960,9 @@ const (
 
 // Tooltip
 var (
-	Tooltip     = tooltip.Tooltip
-	TooltipWith = tooltip.TooltipWith
+	Tooltip         = tooltip.Tooltip
+	TooltipWith     = tooltip.TooltipWith
+	TooltipWithText = tooltip.TooltipWithText
 )
 
 // Trace
@@ -993,3 +997,79 @@ var (
 	InlineCode = typography.InlineCode
 	Blockquote = typography.Blockquote
 )
+
+// Check and radio items take a bool or a function reading signals.
+func ContextMenuCheckItem(label string, checked any) ui.Element {
+	if c, ok := checked.(bool); ok {
+		return contextmenu.CheckItem(label, c)
+	}
+	if c, ok := checked.(func() bool); ok {
+		return contextmenu.CheckItem(label, c)
+	}
+	return contextmenu.CheckItem(label, false)
+}
+
+func ContextMenuRadioItem(label string, selected any) ui.Element {
+	if c, ok := selected.(bool); ok {
+		return contextmenu.RadioItem(label, c)
+	}
+	if c, ok := selected.(func() bool); ok {
+		return contextmenu.RadioItem(label, c)
+	}
+	return contextmenu.RadioItem(label, false)
+}
+
+func DropdownMenuCheckItem(label string, checked any) ui.Element {
+	if c, ok := checked.(bool); ok {
+		return dropdownmenu.CheckItem(label, c)
+	}
+	if c, ok := checked.(func() bool); ok {
+		return dropdownmenu.CheckItem(label, c)
+	}
+	return dropdownmenu.CheckItem(label, false)
+}
+
+func DropdownMenuCheckItemWith(label string, checked any, p dropdownmenu.ItemProps) ui.Element {
+	if c, ok := checked.(bool); ok {
+		return dropdownmenu.CheckItemWith(label, c, p)
+	}
+	if c, ok := checked.(func() bool); ok {
+		return dropdownmenu.CheckItemWith(label, c, p)
+	}
+	return dropdownmenu.CheckItemWith(label, false, p)
+}
+
+func DropdownMenuRadioItem(label string, selected any, p dropdownmenu.ItemProps) ui.Element {
+	if c, ok := selected.(bool); ok {
+		return dropdownmenu.RadioItem(label, c, p)
+	}
+	if c, ok := selected.(func() bool); ok {
+		return dropdownmenu.RadioItem(label, c, p)
+	}
+	return dropdownmenu.RadioItem(label, false, p)
+}
+
+func MenubarCheckItem(label string, checked any) ui.Element {
+	if c, ok := checked.(bool); ok {
+		return menubar.CheckItem(label, c)
+	}
+	if c, ok := checked.(func() bool); ok {
+		return menubar.CheckItem(label, c)
+	}
+	return menubar.CheckItem(label, false)
+}
+
+func MenubarRadioItem(label string, selected any, p menubar.ItemProps) ui.Element {
+	if c, ok := selected.(bool); ok {
+		return menubar.RadioItem(label, c, p)
+	}
+	if c, ok := selected.(func() bool); ok {
+		return menubar.RadioItem(label, c, p)
+	}
+	return menubar.RadioItem(label, false, p)
+}
+
+// TableSelectedRow is table.SelectedRow, taking a bool or a function reading signals.
+func TableSelectedRow[V ui.BoolValue](selected V, content func()) ui.Element {
+	return table.SelectedRow(selected, content)
+}

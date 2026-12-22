@@ -5,52 +5,53 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-func newHarness(t *testing.T) (*ui.Tester, *bool) {
+func newHarness(t *testing.T) (*ui.Tester, *ui.Signal[bool]) {
 	t.Helper()
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		tk := theme.TokensOf(c)
-		ui.Column(c).Fill().Padding(40).Children(func() {
-			trigger := ui.Box(c).Size(80, 24).Background(tk.Border).Label("trigger")
-			Card(c, trigger, &open, Props{}, func() {
-				ui.Text(c, "Creates beauty in code.").FontSize(14)
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		tk := theme.TokensOf()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(40)).Children(func() {
+			trigger := ui.Box().Style(s.Width(80), s.Height(24), s.Background(tk.Border)).Label("trigger")
+			Card(trigger, open, Props{}, func() {
+				ui.Text("Creates beauty in code.").Style(s.FontSize(14))
 			})
 		})
 	}, 400, 300)
-	return tt, &open
+	return tt, open
 }
 
 func TestTriggerDelayAndCancellation(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(40).Children(func() {
-			trigger := ui.Box(c).Size(80, 24)
-			Card(c, trigger, &open, Props{Delay: 100 * time.Millisecond}, func() { ui.Text(c, "Content") })
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(40)).Children(func() {
+			trigger := ui.Box().Style(s.Width(80), s.Height(24))
+			Card(trigger, open, Props{Delay: 100 * time.Millisecond}, func() { ui.Text("Content") })
 		})
 	}, 400, 300)
-	tt.Move(60, 50)
+	tt.MoveTo(ui.Point{X: 60, Y: 50})
 	tt.Advance(50 * time.Millisecond)
-	if open {
+	if open.Peek() {
 		t.Fatal("opened before the trigger delay")
 	}
-	tt.Move(300, 260)
+	tt.MoveTo(ui.Point{X: 300, Y: 260})
 	tt.Advance(100 * time.Millisecond)
-	if open {
+	if open.Peek() {
 		t.Fatal("opened after leaving the trigger")
 	}
-	tt.Move(60, 50)
+	tt.MoveTo(ui.Point{X: 60, Y: 50})
 	tt.Advance(50 * time.Millisecond)
-	if open {
+	if open.Peek() {
 		t.Fatal("re-entry reused the previous delay")
 	}
 	tt.Advance(60 * time.Millisecond)
-	if !open {
+	if !open.Peek() {
 		t.Fatal("did not open after the trigger delay")
 	}
 }
@@ -59,13 +60,13 @@ func TestPlacement(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		for _, side := range []Side{SideBottom, SideTop, SideLeft, SideRight, SideInlineStart, SideInlineEnd} {
 			t.Run(fmt.Sprintf("direction=%d/side=%d", direction, side), func(t *testing.T) {
-				open := true
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Apply(c)
-					ui.Column(c).Direction(direction).Fill().Center().Children(func() {
-						trigger := ui.ButtonBase(c).Size(80, 32).Label("trigger")
-						Card(c, trigger, &open, Props{Side: side, Width: 160}, func() {
-							ui.Text(c, "Card")
+				open := ui.NewSignal(true)
+				tt := ui.NewTester(func() {
+					theme.Apply()
+					ui.Column().Direction(direction).Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						trigger := ui.ButtonBase().Style(s.Width(80), s.Height(32)).Label("trigger")
+						Card(trigger, open, Props{Side: side, Width: 160}, func() {
+							ui.Text("Card")
 						})
 					})
 				}, 800, 600)
@@ -107,12 +108,12 @@ func TestAlignmentAndCollision(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		for _, align := range []Align{AlignStart, AlignCenter, AlignEnd} {
 			t.Run(fmt.Sprintf("direction=%d/align=%d", direction, align), func(t *testing.T) {
-				open := true
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Apply(c)
-					ui.Column(c).Direction(direction).Fill().Center().Children(func() {
-						trigger := ui.ButtonBase(c).Size(80, 32).Label("trigger")
-						Card(c, trigger, &open, Props{Width: 160, Align: align}, func() { ui.Text(c, "Card") })
+				open := ui.NewSignal(true)
+				tt := ui.NewTester(func() {
+					theme.Apply()
+					ui.Column().Direction(direction).Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						trigger := ui.ButtonBase().Style(s.Width(80), s.Height(32)).Label("trigger")
+						Card(trigger, open, Props{Width: 160, Align: align}, func() { ui.Text("Card") })
 					})
 				}, 800, 600)
 				a, _ := tt.AccessByRole(ui.RoleButton, "trigger")
@@ -139,12 +140,12 @@ func TestAlignmentAndCollision(t *testing.T) {
 		}
 	}
 	t.Run("flips at window edge", func(t *testing.T) {
-		open := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().Padding(10).Children(func() {
-				trigger := ui.ButtonBase(c).Size(80, 32).Label("trigger")
-				Card(c, trigger, &open, Props{Side: SideTop, Width: 160}, func() { ui.Text(c, "Card") })
+		open := ui.NewSignal(true)
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(10)).Children(func() {
+				trigger := ui.ButtonBase().Style(s.Width(80), s.Height(32)).Label("trigger")
+				Card(trigger, open, Props{Side: SideTop, Width: 160}, func() { ui.Text("Card") })
 			})
 		}, 400, 300)
 		a, _ := tt.AccessByRole(ui.RoleButton, "trigger")
@@ -158,9 +159,9 @@ func TestAlignmentAndCollision(t *testing.T) {
 // The card shows while the pointer rests on the trigger, with no press.
 func TestHoverOpens(t *testing.T) {
 	tt, open := newHarness(t)
-	tt.Move(60, 50)
+	tt.MoveTo(ui.Point{X: 60, Y: 50})
 	tt.Frame()
-	if !*open {
+	if !open.Peek() {
 		t.Fatal("hovering the trigger did not open the card")
 	}
 	if !tt.HasText("Creates beauty in code.") {
@@ -171,19 +172,19 @@ func TestHoverOpens(t *testing.T) {
 // Leaving the trigger closes the card after the close delay, on its own.
 func TestLeaveCloses(t *testing.T) {
 	tt, open := newHarness(t)
-	tt.Move(60, 50)
+	tt.MoveTo(ui.Point{X: 60, Y: 50})
 	tt.Frame()
-	tt.Move(300, 260)
+	tt.MoveTo(ui.Point{X: 300, Y: 260})
 	tt.Frame()
-	if !*open {
+	if !open.Peek() {
 		t.Fatal("the card went at once rather than after the delay")
 	}
 	tt.Advance(defaultCloseDelay)
-	if *open {
+	if open.Peek() {
 		t.Error("the card stayed once the pointer left it")
 	}
 	// The card fades out once it closes.
-	tt.Advance(2 * fade.Duration)
+	tt.Advance(time.Second)
 	if tt.HasText("Creates beauty in code.") {
 		t.Error("the card's content is still shown")
 	}
@@ -192,15 +193,15 @@ func TestLeaveCloses(t *testing.T) {
 // Coming back within the delay keeps the card.
 func TestReturnKeeps(t *testing.T) {
 	tt, open := newHarness(t)
-	tt.Move(60, 50)
+	tt.MoveTo(ui.Point{X: 60, Y: 50})
 	tt.Frame()
-	tt.Move(300, 260)
+	tt.MoveTo(ui.Point{X: 300, Y: 260})
 	tt.Frame()
 	tt.Advance(defaultCloseDelay / 2)
-	tt.Move(60, 50)
+	tt.MoveTo(ui.Point{X: 60, Y: 50})
 	tt.Frame()
 	tt.Advance(2 * defaultCloseDelay)
-	if !*open {
+	if !open.Peek() {
 		t.Error("the card closed though the pointer came back")
 	}
 }
@@ -209,14 +210,28 @@ func TestReturnKeeps(t *testing.T) {
 // on the frame it opens than it rests.
 func TestFadesIn(t *testing.T) {
 	tt, _ := newHarness(t)
-	tt.Move(60, 50)
+	tt.MoveTo(ui.Point{X: 60, Y: 50})
 	tt.Frame()
-	// The text sits a step below the trigger, which starts at (40, 40).
-	ink := func() uint8 { return tt.Image().RGBAAt(70, 88).R }
+	r, ok := tt.Find("Creates beauty in code.")
+	if !ok {
+		t.Fatal("card text not found")
+	}
+	ink := func() uint8 {
+		img := tt.Image()
+		var m uint8 = 255
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				if v := img.RGBAAt(x, y).R; v < m {
+					m = v
+				}
+			}
+		}
+		return m
+	}
 	if start := ink(); start < 80 {
 		t.Fatalf("the card shows whole at once: R=%d", start)
 	}
-	tt.Advance(2 * fade.Duration)
+	tt.Advance(time.Second)
 	if end := ink(); end > 60 {
 		t.Fatalf("the card did not come to rest: R=%d", end)
 	}

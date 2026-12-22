@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	btn "github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -14,12 +15,12 @@ import (
 func twoOutline(t *testing.T, orientation Orientation) (*ui.Tester, ui.Rect, ui.Rect) {
 	t.Helper()
 	items := []Item{Button(true), Button(true)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Group(c, Props{Orientation: orientation, Items: items, Title: "Actions"}, func() {
-				StyleItem(c, btn.Button(c, "First", btn.ButtonProps{Variant: btn.Outline}), 0, orientation, items)
-				StyleItem(c, btn.Button(c, "Second", btn.ButtonProps{Variant: btn.Outline}), 1, orientation, items)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Group(Props{Orientation: orientation, Items: items, Title: "Actions"}, func() {
+				StyleItem(btn.Button("First", btn.ButtonProps{Variant: btn.Outline}), 0, orientation, items)
+				StyleItem(btn.Button("Second", btn.ButtonProps{Variant: btn.Outline}), 1, orientation, items)
 			})
 		})
 	}, 320, 200)
@@ -49,7 +50,7 @@ func TestHorizontalSeamSharesOneBorder(t *testing.T) {
 		d := func(x, y uint8) bool { v := int(x) - int(y); return v >= -8 && v <= 8 }
 		return d(px.R, border.R) && d(px.G, border.G) && d(px.B, border.B)
 	}
-	seam := img.RGBAAt(int((b.X-1)*s), int((b.Y+b.H/2)*s))
+	seam := img.RGBAAt(int((b.X-0.5)*s), int((b.Y+b.H/2)*s))
 	outer := img.RGBAAt(int((b.X+b.W/2)*s), int(b.Y*s))
 	if !near(seam) || !near(outer) {
 		t.Errorf("seam %v / outer %v, want border %v on both", seam, outer, border)
@@ -72,12 +73,12 @@ func TestVerticalStacksAdjacent(t *testing.T) {
 
 func TestGroupHasGroupRoleAndLabel(t *testing.T) {
 	items := []Item{Button(false), Button(false)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Group(c, Props{Items: items, Title: "Media controls"}, func() {
-				StyleItem(c, btn.Button(c, "One", btn.ButtonProps{}), 0, Horizontal, items)
-				StyleItem(c, btn.Button(c, "Two", btn.ButtonProps{}), 1, Horizontal, items)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Group(Props{Items: items, Title: "Media controls"}, func() {
+				StyleItem(btn.Button("One", btn.ButtonProps{}), 0, Horizontal, items)
+				StyleItem(btn.Button("Two", btn.ButtonProps{}), 1, Horizontal, items)
 			})
 		})
 	}, 320, 200)
@@ -88,12 +89,12 @@ func TestGroupHasGroupRoleAndLabel(t *testing.T) {
 
 func TestTextPaintsMuted(t *testing.T) {
 	items := []Item{{Kind: TextItem, Bordered: true}, Button(true)}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Group(c, Props{Items: items}, func() {
-				StyleItem(c, Text(c, "Label"), 0, Horizontal, items)
-				StyleItem(c, btn.Button(c, "Go", btn.ButtonProps{Variant: btn.Outline}), 1, Horizontal, items)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Group(Props{Items: items}, func() {
+				StyleItem(Text("Label"), 0, Horizontal, items)
+				StyleItem(btn.Button("Go", btn.ButtonProps{Variant: btn.Outline}), 1, Horizontal, items)
 			})
 		})
 	}, 320, 200)
@@ -106,7 +107,7 @@ func TestTextPaintsMuted(t *testing.T) {
 	s := float32(img.Bounds().Dx()) / 320
 	b := info.Bounds
 	px := img.RGBAAt(int((b.X-10)*s), int((b.Y+b.H/2)*s))
-	got := ui.RGB(px.R, px.G, px.B)
+	got := style.RGB(px.R, px.G, px.B)
 	want := theme.Light().Muted
 	d := func(x, y uint8) bool { v := int(x) - int(y); return v >= -2 && v <= 2 }
 	if !d(got.R, want.R) || !d(got.G, want.G) || !d(got.B, want.B) {

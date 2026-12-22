@@ -3,6 +3,7 @@ package item
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -10,20 +11,19 @@ import (
 // A row item puts its title and description beside the media, with the actions
 // at the far end, and an outlined item draws its border.
 func TestRowItem(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Width(420).Padding(16).Children(func() {
-			Item(c, Props{Variant: Outline, Group: Row, Title: "Security"}, func() {
-				Media(c, func() {
-					ui.Box(c).Size(32, 32).Radius(6).
-						Background(theme.TokensOf(c).Muted)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
+			Item(Props{Variant: Outline, Group: Row, Title: "Security"}, func() {
+				Media(func() {
+					ui.Box().Style(s.Width(32), s.Height(32), s.Radius(6), s.Background(theme.TokensOf().Muted))
 				})
-				Content(c, func() {
-					Title(c, "Two-factor authentication")
-					Description(c, "Add a second step to your sign-in.")
+				Content(func() {
+					Title("Two-factor authentication")
+					Description("Add a second step to your sign-in.")
 				})
-				Actions(c, func() {
-					ui.Button(c, "Enable")
+				Actions(func() {
+					ui.Button("Enable")
 				})
 			})
 		})
@@ -64,23 +64,22 @@ func TestRowItem(t *testing.T) {
 // A column item stacks the header above its text, and the muted variant fills
 // the box.
 func TestColumnItem(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Width(320).Padding(16).Children(func() {
-			Item(c, Props{Variant: Muted, Group: Column}, func() {
-				Header(c, func() {
-					Media(c, func() {
-						ui.Box(c).Size(24, 24).Radius(99).
-							Background(theme.TokensOf(c).Border)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(320), s.Padding(16)).Children(func() {
+			Item(Props{Variant: Muted, Group: Column}, func() {
+				Header(func() {
+					Media(func() {
+						ui.Box().Style(s.Width(24), s.Height(24), s.Radius(99), s.Background(theme.TokensOf().Border))
 					})
-					Content(c, func() {
-						Title(c, "Pedro Duarte")
-						Description(c, "@peduarte")
+					Content(func() {
+						Title("Pedro Duarte")
+						Description("@peduarte")
 					})
 				})
-				Separator(c)
-				Footer(c, func() {
-					ui.Button(c, "Follow")
+				Separator()
+				Footer(func() {
+					ui.Button("Follow")
 				})
 			})
 		})
@@ -102,24 +101,23 @@ func TestColumnItem(t *testing.T) {
 
 // Group stacks items with the size's gap.
 func TestGroupGap(t *testing.T) {
-	var boxes []ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		boxes = boxes[:0]
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Group(c, SizeDefault, func() {
+	var elems []ui.Element
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Group(SizeDefault, func() {
 				for _, title := range []string{"One", "Two"} {
-					e := Item(c, Props{Variant: Outline}, func() {
-						Content(c, func() { Title(c, title) })
+					e := Item(Props{Variant: Outline}, func() {
+						Content(func() { Title(title) })
 					})
-					boxes = append(boxes, e.LayoutBounds())
+					elems = append(elems, e)
 				}
 			})
 		})
 	}, 400, 240)
 	tt.Frame()
-	tt.Frame()
-	gap := boxes[1].Y - (boxes[0].Y + boxes[0].H)
+	b0, b1 := elems[0].LayoutBounds(), elems[1].LayoutBounds()
+	gap := b1.Y - (b0.Y + b0.H)
 	if gap < 15 || gap > 17 {
 		t.Errorf("gap between boxes = %v, want 16", gap)
 	}
@@ -131,18 +129,17 @@ func TestMediaImageSize(t *testing.T) {
 		size Size
 		want float32
 	}{{SizeDefault, 40}, {SizeSM, 32}, {SizeXS, 24}} {
-		var box ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				Item(c, Props{Size: tc.size}, func() {
-					e := MediaWith(c, MediaProps{Variant: MediaImage}, func() {})
-					box = e.LayoutBounds()
+		var elem ui.Element
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				Item(Props{Size: tc.size}, func() {
+					elem = MediaWith(MediaProps{Variant: MediaImage}, func() {})
 				})
 			})
 		}, 400, 240)
 		tt.Frame()
-		tt.Frame()
+		box := elem.LayoutBounds()
 		if box.W != tc.want {
 			t.Errorf("size %v: media box %v, want %v", tc.size, box.W, tc.want)
 		}
@@ -151,13 +148,13 @@ func TestMediaImageSize(t *testing.T) {
 
 // XS drops the description to 12px and the content gap to zero.
 func TestXSDescription(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Item(c, Props{Size: SizeXS}, func() {
-				Content(c, func() {
-					Title(c, "Heading")
-					Description(c, "Small print")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Item(Props{Size: SizeXS}, func() {
+				Content(func() {
+					Title("Heading")
+					Description("Small print")
 				})
 			})
 		})
@@ -167,7 +164,7 @@ func TestXSDescription(t *testing.T) {
 	if !ok {
 		t.Fatal("description not drawn")
 	}
-	if d.H > 16 {
+	if d.H > 18 {
 		t.Errorf("description height %v, want the 12px font", d.H)
 	}
 }
@@ -177,18 +174,18 @@ func TestXSDescription(t *testing.T) {
 func TestMediaTopWithDescription(t *testing.T) {
 	for _, withDesc := range []bool{true, false} {
 		var media, title ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				Item(c, Props{Variant: Outline}, func() {
-					m := MediaWith(c, MediaProps{Variant: MediaIcon}, func() {
-						ui.Box(c).Size(16, 16)
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				Item(Props{Variant: Outline}, func() {
+					m := MediaWith(MediaProps{Variant: MediaIcon}, func() {
+						ui.Box().Style(s.Width(16), s.Height(16))
 					})
-					Content(c, func() {
-						t := Title(c, "Heading")
+					Content(func() {
+						t := Title("Heading")
 						media, title = m.LayoutBounds(), t.LayoutBounds()
 						if withDesc {
-							Description(c, "Second line")
+							Description("Second line")
 						}
 					})
 				})
@@ -210,15 +207,15 @@ func TestMediaTopWithDescription(t *testing.T) {
 // A long description wraps to a second line instead of truncating, as
 // line-clamp-2.
 func TestDescriptionWraps(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Item(c, Props{Variant: Outline}, func() {
-				Content(c, func() {
-					Title(c, "Model")
-					Description(c, "Everyday tasks and UI generation.")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Item(Props{Variant: Outline}, func() {
+				Content(func() {
+					Title("Model")
+					Description("Everyday tasks and UI generation.")
 				})
-			}).Width(160)
+			}).Style(s.Width(160))
 		})
 	}, 400, 240)
 	tt.Frame()

@@ -1,10 +1,12 @@
 // Package checkbox is the shadcn/ui Checkbox for MyGo: a 16×16 box bound
-// to the caller's bool, filling with primary and showing a check when on.
+// to the caller's bool signal, filling with primary and showing a check when
+// on.
 package checkbox
 
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -18,61 +20,85 @@ type Props struct {
 	Title string
 }
 
-var transition = ui.ElementTransition{
-	Duration: 150 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.4, 0, 0.2, 1),
-	Colors:   true,
+var transition = &ui.Transition{
+	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)},
+	Colors:    true,
 }
 
 var check = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`))
 
-// Checkbox draws a box toggling *checked. Changed reports the flip.
-func Checkbox(c *ui.Context, checked *bool, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.CheckboxBase(c, checked).Size(16, 16).Center().
-		Radius(4).Cursor(ui.CursorPointer).
-		FocusRing(false).Transition(transition)
-	if p.Title != "" {
-		e.Label(p.Title)
-	}
+// Checkbox draws a box toggling checked.
+func Checkbox(checked *ui.Signal[bool], p Props) ui.Element {
+	checkedBg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Primary })
+	uncheckedBg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if t.Dark {
+			return theme.Over(t.Background, t.Input.Alpha(0.3))
+		}
+		return s.Transparent
+	})
+	borderOff := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Invalid {
+			return t.Destructive
+		}
+		return t.Input
+	})
+	ringColor := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Invalid {
+			if t.Dark {
+				return t.Destructive.Alpha(0.4)
+			}
+			return t.Destructive.Alpha(0.2)
+		}
+		return t.Ring.Alpha(0.5)
+	})
+	focusBorder := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Invalid {
+			return t.Destructive
+		}
+		return t.Ring
+	})
 
-	border, bg, fg := tk.Input, ui.Transparent, tk.PrimaryForeground
-	if tk.Dark {
-		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
-	}
-	if *checked {
-		border, bg = tk.Primary, tk.Primary
+	attrs := []s.Attr{
+		s.Width(16), s.Height(16), s.Align(s.Center), s.Justify(s.Center),
+		s.Radius(4), s.BorderWidth(1), s.Padding(0),
+		ui.Animate(transition),
+		s.Background(func() s.Color {
+			if checked.Get() {
+				return checkedBg
+			}
+			return uncheckedBg
+		}),
+		s.BorderColor(func() s.Color {
+			if checked.Get() {
+				return checkedBg
+			}
+			return borderOff
+		}),
 	}
 	if p.Disabled {
 		// Disabled halves the opacity itself.
+		attrs = append(attrs, s.Cursor(s.CursorDefault))
+	} else {
+		attrs = append(attrs,
+			s.Cursor(s.CursorPointer),
+			s.FocusVisible(
+				s.BorderColor(focusBorder),
+				s.Shadow(s.BoxShadow{Spread: 3, Color: ringColor}),
+			),
+		)
+	}
+	e := ui.CheckboxBase(checked).Style(attrs...).FocusRing(false).Invalid(p.Invalid)
+	if p.Title != "" {
+		e.Label(p.Title)
+	}
+	if p.Disabled {
 		e.Disabled(true)
 	}
-	e.Background(bg).Border(1, border)
-
-	if !p.Disabled && e.FocusVisible() {
-		ring := tk.Ring.Alpha(0.5)
-		if p.Invalid {
-			ring = tk.Destructive.Alpha(0.2)
-			border = tk.Destructive
-			if tk.Dark {
-				ring = tk.Destructive.Alpha(0.4)
-			}
-		}
-		if !p.Invalid {
-			border = tk.Ring
-		}
-		e.Border(1, border).Shadow(0, 0, 0, 3, ring)
-	} else if p.Invalid {
-		border = tk.Destructive
-		if *checked {
-			border = tk.Primary
-		}
-		e.Border(1, border)
-	}
-
-	if *checked {
-		e.Children(func() { ui.Icon(c, check).FontSize(14).TextColor(fg) })
-	}
+	e.Children(func() {
+		ui.Show(func() bool { return checked.Get() }, func() {
+			ui.Icon(check).Style(s.FontSize(14), s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.PrimaryForeground })))
+		})
+	})
 	return e
 }
 
@@ -91,52 +117,59 @@ type LabelProps struct {
 }
 
 // WithLabel draws the box followed by a clickable text label, as an HTML
-// label wrapping its input: clicking the text toggles *checked too.
-func WithLabel(c *ui.Context, checked *bool, label string, p Props) ui.Element {
-	return With(c, checked, LabelProps{Label: label}, p)
+// label wrapping its input: clicking the text toggles checked too.
+func WithLabel(checked *ui.Signal[bool], label string, p Props) ui.Element {
+	return With(checked, LabelProps{Label: label}, p)
 }
 
 // With draws the box beside a label and optional description; the label
 // click toggles as htmlFor does, and Card makes the whole frame clickable.
-func With(c *ui.Context, checked *bool, lp LabelProps, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func With(checked *ui.Signal[bool], lp LabelProps, p Props) ui.Element {
+	tk := theme.TokensOf()
 	if lp.Card {
-		return labelCard(c, tk, checked, lp, p)
+		return labelCard(tk, checked, lp, p)
 	}
-	// Row centers vertically already; no Center() — it would center the
-	// pair across the stretched field width too.
-	row := ui.Row(c).Gap(8).Shrink(0)
+	rowAttrs := []s.Attr{s.Gap(8), s.NoShrink(true)}
 	if lp.Description != "" {
-		row.AlignItems(ui.Start)
+		rowAttrs = append(rowAttrs, s.Align(s.Start))
 	}
+	row := ui.Row().Style(rowAttrs...)
 	row.Children(func() {
-		box := Checkbox(c, checked, p)
+		box := Checkbox(checked, p)
 		if lp.Description != "" {
-			box.MarginTop(1)
+			box.Style(s.MarginTop(1))
 		}
 		// The field fades each part once, as the docs' data-disabled: box
 		// 0.5 and label 0.5 — never nested, which would stack to 0.25.
-		col := ui.Column(c).Gap(2)
+		colAttrs := []s.Attr{s.Gap(2)}
 		if p.Disabled {
-			col.Opacity(0.5)
+			colAttrs = append(colAttrs, s.Opacity(0.5))
 		}
+		col := ui.Column().Style(colAttrs...)
 		col.Children(func() {
 			weight := 500
 			if lp.Normal {
 				weight = 400
 			}
-			color := tk.Foreground
-			if p.Invalid {
-				color = tk.Destructive
-			}
-			t := ui.Text(c, lp.Label).FontSize(14).FontWeight(weight).
-				LineHeight(1.375).TextColor(color)
+			labelColor := theme.Adaptive(func(t *theme.Tokens) s.Color {
+				if p.Invalid {
+					return t.Destructive
+				}
+				return t.Foreground
+			})
+			tAttrs := []s.Attr{s.FontSize(14), s.FontWeight(weight), s.LineHeight(1.375), s.TextColor(labelColor)}
 			if !p.Disabled {
-				t.Cursor(ui.CursorPointer).OnClick(func() { *checked = !*checked })
+				tAttrs = append(tAttrs, s.Cursor(s.CursorPointer))
+			}
+			t := ui.Text(lp.Label).Style(tAttrs...)
+			if !p.Disabled {
+				t.OnClick(func() { checked.Update(func(v bool) bool { return !v }) })
 			}
 			if lp.Description != "" {
-				ui.Text(c, lp.Description).FontSize(14).LineHeight(1.5).
-					TextColor(tk.MutedForeground)
+				ui.Text(lp.Description).Style(
+					s.FontSize(14), s.LineHeight(1.5),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+				)
 			}
 		})
 	})
@@ -145,49 +178,78 @@ func With(c *ui.Context, checked *bool, lp LabelProps, p Props) ui.Element {
 
 // labelCard frames the field as the docs' clickable FieldLabel: rounded
 // border, hover wash, and a primary tint once checked.
-func labelCard(c *ui.Context, tk *theme.Tokens, checked *bool, lp LabelProps, p Props) ui.Element {
-	bg, border := tk.Background, tk.Border
-	if *checked {
-		tint, edge := 0.05, 0.3
-		if tk.Dark {
-			tint, edge = 0.1, 0.2
+func labelCard(tk *theme.Tokens, checked *ui.Signal[bool], lp LabelProps, p Props) ui.Element {
+	baseBg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })
+	tintBg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		alpha := float32(0.05)
+		if t.Dark {
+			alpha = 0.1
 		}
-		bg = theme.Over(tk.Background, tk.Primary.Alpha(float32(tint)))
-		border = theme.Over(tk.Background, tk.Primary.Alpha(float32(edge)))
-	}
-	card := ui.Column(c).Padding(10).Radius(tk.Radius).
-		Border(1, border).Background(bg).Cursor(ui.CursorPointer)
-	if p.Disabled {
-		card.Cursor(ui.CursorDefault)
-	}
-	var box ui.Element
-	card.Children(func() {
-		row := ui.Row(c).Gap(8).AlignItems(ui.Start).Shrink(0)
-		row.Children(func() {
-			box = Checkbox(c, checked, p)
-			box.MarginTop(1)
-			col := ui.Column(c).Gap(2)
-			if p.Disabled {
-				col.Opacity(0.5)
+		return theme.Over(t.Background, t.Primary.Alpha(alpha))
+	})
+	hoverBg := theme.Adaptive(func(t *theme.Tokens) s.Color { return theme.Over(t.Background, t.Muted.Alpha(0.5)) })
+	baseBorder := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })
+	tintBorder := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		alpha := float32(0.3)
+		if t.Dark {
+			alpha = 0.2
+		}
+		return theme.Over(t.Background, t.Primary.Alpha(alpha))
+	})
+	ringColor := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })
+	ringBorder := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring })
+
+	cardAttrs := []s.Attr{
+		s.Padding(10), s.Radius(tk.Radius), s.BorderWidth(1), s.PaddingStart(10),
+		s.Background(func() s.Color {
+			if checked.Get() {
+				return tintBg
 			}
+			return baseBg
+		}),
+		s.BorderColor(func() s.Color {
+			if checked.Get() {
+				return tintBorder
+			}
+			return baseBorder
+		}),
+	}
+	if p.Disabled {
+		cardAttrs = append(cardAttrs, s.Cursor(s.CursorDefault))
+	} else {
+		cardAttrs = append(cardAttrs,
+			s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(hoverBg)),
+			s.FocusWithin(s.BorderColor(ringBorder), s.Shadow(s.BoxShadow{Spread: 3, Color: ringColor})),
+		)
+	}
+	card := ui.Column().Style(cardAttrs...)
+	card.Children(func() {
+		row := ui.Row().Style(s.Gap(8), s.Align(s.Start), s.NoShrink(true))
+		row.Children(func() {
+			box := Checkbox(checked, p)
+			box.Style(s.MarginTop(1))
+			colAttrs := []s.Attr{s.Gap(2)}
+			if p.Disabled {
+				colAttrs = append(colAttrs, s.Opacity(0.5))
+			}
+			col := ui.Column().Style(colAttrs...)
 			col.Children(func() {
-				ui.Text(c, lp.Label).FontSize(14).FontWeight(500).
-					LineHeight(1.375).TextColor(tk.Foreground)
+				ui.Text(lp.Label).Style(
+					s.FontSize(14), s.FontWeight(500), s.LineHeight(1.375),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+				)
 				if lp.Description != "" {
-					ui.Text(c, lp.Description).FontSize(14).LineHeight(1.5).
-						TextColor(tk.MutedForeground)
+					ui.Text(lp.Description).Style(
+						s.FontSize(14), s.LineHeight(1.5),
+						s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+					)
 				}
 			})
 		})
 	})
 	if !p.Disabled {
-		if !*checked && card.Hovered() {
-			card.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))
-		}
-		if box.FocusVisible() {
-			card.Border(1, tk.Ring).Shadow(0, 0, 0, 3, tk.Ring.Alpha(0.5))
-		}
-		card.OnClick(func() { *checked = !*checked })
+		card.OnClick(func() { checked.Update(func(v bool) bool { return !v }) })
 	}
 	return card
 }

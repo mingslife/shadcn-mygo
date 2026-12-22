@@ -5,6 +5,7 @@ package datepicker
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/components/calendar"
@@ -20,36 +21,47 @@ type Props struct {
 
 var glyph = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>`))
 
-// Picker shows *date (or placeholder) on an outline button, opening a
-// calendar below while *open; choosing a day sets *date and closes it.
-func Picker(c *ui.Context, date *time.Time, open *bool, p Props) ui.Element {
-	label := p.Placeholder
-	if label == "" {
-		label = "Pick a date"
+// Picker shows date (or placeholder) on an outline button, opening a
+// calendar below while open is true; choosing a day sets date and closes it.
+func Picker(date *ui.Signal[time.Time], open *ui.Signal[bool], p Props) ui.Element {
+	placeholder := p.Placeholder
+	if placeholder == "" {
+		placeholder = "Pick a date"
 	}
-	if !date.IsZero() {
-		label = date.Format("January 2, 2006")
+	labelFn := func() string {
+		d := date.Get()
+		if !d.IsZero() {
+			return d.Format("January 2, 2006")
+		}
+		return placeholder
 	}
-	trigger := button.Button(c, label, button.ButtonProps{
+	trigger := button.Button("", button.ButtonProps{
 		Variant: button.Outline,
-		Icon:    glyph,
 		Title:   p.Title,
+	}).Style(s.Justify(s.Start), s.MinWidth(224), s.FontWeight(400), s.Padding(0, 10, 0, 8))
+	trigger.Children(func() {
+		ui.Icon(glyph).Style(s.FontSize(16))
+		ui.Text(labelFn).Style(s.SingleLine(true))
 	})
-	trigger.Justify(ui.Start).MinWidth(224).FontWeight(400)
 	if p.Title == "" {
-		trigger.Label(label)
+		trigger.Label(labelFn)
 	}
 
 	// Browsing months must not change the selection. Start each new
 	// popover at the selected month (or today for an empty picker).
-	month := ui.Local(trigger, "month", func() time.Time { return *date })
-	if !*open {
-		*month = *date
-	}
-	popover.Popover(c, trigger, open, popover.Props{Padding: 8}, func() {
-		calendar.Calendar(c, date, calendar.Props{
-			Month: month, Flush: true,
-			OnSelect: func(time.Time) { *open = false },
+	month := ui.NewSignal(date.Peek())
+	ui.Watch(open.Get, func(isOpen, _ bool) {
+		if !isOpen {
+			month.Set(date.Peek())
+		}
+	})
+	popover.Popover(trigger, open, popover.Props{Padding: 8}, func() {
+		calendar.Calendar(date, calendar.Props{
+			Month: month,
+			Flush: true,
+			OnSelect: func(time.Time) {
+				open.Set(false)
+			},
 		})
 	})
 	return trigger

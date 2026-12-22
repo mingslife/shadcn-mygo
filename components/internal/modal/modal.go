@@ -7,7 +7,9 @@ package modal
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/components/internal/frost"
 )
 
@@ -23,36 +25,6 @@ const (
 
 var ease = ui.CubicBezier(0.4, 0, 0.2, 1)
 
-// fade returns the timelines a modal of duration d plays: the dim appearing
-// and going, and the panel's own fade the other way, from 1 to 0 as it appears
-// and back as it goes.
-func fade(d time.Duration) (dimIn, dimOut, fadeIn, fadeOut []ui.Keyframe) {
-	dimIn = []ui.Keyframe{{At: 0, Value: 0}, {At: d, Value: 1, Ease: ease}}
-	dimOut = []ui.Keyframe{{At: 0, Value: 1}, {At: d, Value: 0, Ease: ease}}
-	fadeIn = []ui.Keyframe{{At: 0, Value: 1}, {At: d, Value: 0, Ease: ease}}
-	fadeOut = []ui.Keyframe{{At: 0, Value: 0}, {At: d, Value: 1, Ease: ease}}
-	return dimIn, dimOut, fadeIn, fadeOut
-}
-
-// The keys tell the timelines apart, so that going out replays rather than
-// holding where coming in came to: empty structs would all compare equal.
-type animKey int
-
-const (
-	dimInKey animKey = iota
-	dimOutKey
-	fadeInKey
-	fadeOutKey
-)
-
-// phase is a modal's life beyond the caller's flag: it stays built to fade out,
-// and the press that opens it must not count as a dismissal.
-type phase struct {
-	shown, closing, opening bool
-}
-
-var lives = map[*bool]*phase{}
-
 // Options tunes how a modal dismisses.
 type Options struct {
 	// KeepOnOutside keeps the modal open on a press outside the panel, as
@@ -60,86 +32,104 @@ type Options struct {
 	KeepOnOutside bool
 }
 
-// Show shows a modal while *open: a centered panel over a frosted dim, which a
-// press outside the panel or Escape closes, by clearing *open. draw styles the
-// panel, builds its content and moves it: away is 1 as the panel appears, 0 at
-// rest, and 1 again as it goes, for a slide or a scale. The fade takes d, or
-// Duration when d is 0.
-//
-// DialogBase drops its panel on the frame the flag clears, so a modal that
-// fades out carries its own overlay, and drives both with Keyframes — which
-// plays in a parent built this frame, where a Transition's Enter does not.
-func Show(c *ui.Context, open *bool, d time.Duration, draw func(panel ui.Element, away float32)) ui.Element {
-	return ShowWith(c, open, d, draw, Options{})
+// Show shows a modal while open is true: a centered panel over a frosted dim,
+// which a press outside the panel or Escape closes, by clearing open. draw
+// styles the panel, builds its content and moves it: away reports 1 as the
+// panel appears, 0 at rest, and 1 again as it goes, for a slide or a scale.
+// The fade takes d, or Duration when d is 0.
+func Show(open *ui.Signal[bool], d time.Duration, draw func(panel ui.Element, away func() float32)) {
+	ShowWith(open, d, draw, Options{})
 }
 
 // ShowWith is Show with Options, e.g. an alert dialog that only its buttons close.
-func ShowWith(c *ui.Context, open *bool, d time.Duration, draw func(panel ui.Element, away float32), o Options) ui.Element {
+func ShowWith(open *ui.Signal[bool], d time.Duration, draw func(panel ui.Element, away func() float32), o Options) {
+	// The layer builds later, outside the caller's subtree: keep its direction.
+	rtl := direction.RTL()
 	if d <= 0 {
 		d = Duration
 	}
-	dimIn, dimOut, fadeIn, fadeOut := fade(d)
-	l := lives[open]
-	if l == nil {
-		l = &phase{}
-		lives[open] = l
+	anim := ui.Animation{Duration: d, Ease: ease}
+	shown := ui.NewSignal(open.Peek())
+	// Start clear and stand the panel off, so opening at mount animates as
+	// opening later does.
+	dimStart, awayStart := float32(0), float32(1)
+	// The dim follows the panel with the same timing, and only fades
+	// (NonMotion), so a reduce-motion setting still shows it.
+	dim := ui.NewAnimated(dimStart, ui.Animation{Duration: d, Ease: ease, NonMotion: true})
+	away := ui.NewAnimated(awayStart, anim)
+	c := ui.Current()
+	var cancelExit func()
+	stopExit := func() {
+		if cancelExit != nil {
+			cancelExit()
+			cancelExit = nil
+		}
 	}
-	switch {
-	case *open:
-		if !l.shown {
-			l.shown, l.opening = true, true
+	ui.OnCleanup(stopExit)
+	ui.Watch(open.Get, func(isOpen, _ bool) {
+		if isOpen {
+			stopExit()
+			shown.Set(true)
+			dim.Set(1)
+			away.Set(0)
+			return
 		}
-		l.closing = false
-	case !l.shown:
-		delete(lives, open)
-		return ui.Element{}
-	case !l.closing:
-		l.closing = true
-	}
-
-	var panel ui.Element
-	ui.Overlay(c, func() {
-		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().Modal()
-		// The press that opens the modal landed outside the panel, so it is no
-		// dismissal on that frame.
-		if !o.KeepOnOutside && back.Clicked() && !l.opening || back.OverlayShortcut(0, ui.KeyEscape) {
-			*open, l.closing = false, true
+		if !shown.Peek() {
+			return
 		}
-		l.opening = false
-
-		dk, df := dimInKey, dimIn
-		if l.closing {
-			dk, df = dimOutKey, dimOut
-		}
-		dim := back.Keyframes(dk, df, ui.KeyframeOptions{NonMotion: true})
-		back.Draw(func(pt *ui.Painter, r ui.Rect) {
-			frost.Paint(pt, r, BlurSigma*dim, DimAlpha*dim)
-		})
-
-		back.Children(func() {
-			panel = ui.Box(c).Role(ui.RoleDialog)
-			// A press on empty panel space must not hit the backdrop behind it.
-			panel.Clicked()
-			fk, ff := fadeInKey, fadeIn
-			if l.closing {
-				fk, ff = fadeOutKey, fadeOut
-			}
-			away := panel.Keyframes(fk, ff, ui.KeyframeOptions{})
-			draw(panel, away)
-			if l.closing && away >= 0.99 {
-				l.shown, l.closing = false, false
-				delete(lives, open)
+		stopExit()
+		dim.Set(0)
+		away.Set(1)
+		// Keep the panel mounted until it has faded out, as the old lifecycle
+		// did, unless the flag came back meanwhile.
+		cancelExit = c.After(d, func() {
+			cancelExit = nil
+			if !open.Peek() {
+				shown.Set(false)
 			}
 		})
 	})
-	return panel
+
+	ui.Show(shown, func() {
+		ui.Overlay(func() {
+			back := ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
+				s.Align(s.Center), s.Justify(s.Center),
+			).Modal()
+			if !o.KeepOnOutside {
+				back.OnClick(func() { open.Set(false) })
+			}
+			back.OverlayShortcut(0, ui.KeyEscape, func() { open.Set(false) })
+			ui.Effect(func() {
+				_ = dim.Get()
+				back.Repaint()
+			})
+			back.Draw(func(pt *ui.Painter, r ui.Rect) {
+				v := dim.Peek()
+				frost.Paint(pt, r, BlurSigma*v, DimAlpha*v)
+			})
+			back.Children(func() {
+				panel := ui.Box().Role(ui.RoleDialog)
+				// A press on empty panel space must not hit the backdrop behind it.
+				panel.OnClick(func() {})
+				if rtl {
+					panel.Direction(ui.RightToLeft)
+				}
+				draw(panel, away.Get)
+			})
+		})
+	})
 }
 
 // SetOpacity makes the panel clear as it appears and as it goes, opaque at rest.
-func SetOpacity(panel ui.Element, away float32) { panel.Opacity(1 - away) }
+func SetOpacity(panel ui.Element, away func() float32) {
+	panel.Style(ui.LiveOpacity(func() float32 { return 1 - away() }))
+}
 
 // SetZoom scales the panel from 95% as it appears, as shadcn's zoom-in-95.
-func SetZoom(panel ui.Element, away float32) {
-	s := 1 - 0.05*away
-	panel.Scale(s, s)
+func SetZoom(panel ui.Element, away func() float32) {
+	panel.Style(ui.LivePose(func() s.Transform {
+		return s.Transform{Scale: 1 - 0.05*away()}
+	}))
 }

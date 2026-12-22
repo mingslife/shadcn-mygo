@@ -5,6 +5,7 @@ package sheet
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	btn "github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/components/internal/modal"
@@ -44,70 +45,103 @@ const (
 	slideDuration = 200 * time.Millisecond
 )
 
-// Slide draws the sheet while *open; content builds its body. The panel slides
-// in from its edge and fades, and slides out again when the flag clears, as
-// shadcn's cn-sheet-content and cn-sheet-overlay.
-func Slide(c *ui.Context, open *bool, p Props, content func()) ui.Element {
-	return slide(c, open, p, false, content)
+// Slide draws the sheet while open is true; content builds its body. The panel
+// slides in from its edge and fades, and slides out again when the signal
+// clears, as shadcn's cn-sheet-content and cn-sheet-overlay.
+func Slide(open *ui.Signal[bool], p Props, content func()) {
+	slide(open, p, false, content)
 }
 
 // SlideUnpadded is Slide without panel padding, for separately padded headers,
 // bodies and footers. Slide retains its original 24 DIP padding.
-func SlideUnpadded(c *ui.Context, open *bool, p Props, content func()) ui.Element {
-	return slide(c, open, p, true, content)
+func SlideUnpadded(open *ui.Signal[bool], p Props, content func()) {
+	slide(open, p, true, content)
 }
 
-func slide(c *ui.Context, open *bool, p Props, unpadded bool, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	width, height := c.Size()
-	left, right := ui.Start, ui.End
-	if c.Direction() == ui.RightToLeft {
-		left, right = ui.End, ui.Start
-	}
-	size := p.Size
-	if size <= 0 {
-		if p.Side == Top || p.Side == Bottom {
-			size = 384
-		} else {
-			size = width * 0.75
-			if width >= 640 {
-				size = min(size, 384)
+func slide(open *ui.Signal[bool], p Props, unpadded bool, content func()) {
+	c := ui.Current()
+	sz := c.Size()
+	left, right := s.Start, s.End
+	// size is the panel's extent along its axis, capped to the window as it is
+	// laid out.
+	sizeFn := func() float32 {
+		size := p.Size
+		if size <= 0 {
+			if p.Side == Top || p.Side == Bottom {
+				size = 384
+			} else {
+				width := sz.Get().Width
+				size = width * 0.75
+				if width >= 640 {
+					size = min(size, 384)
+				}
 			}
 		}
-	}
-	return modal.Show(c, open, slideDuration, func(panel ui.Element, away float32) {
-		panel.Gap(16).Background(tk.Popover).
-			TextColor(tk.Foreground).FontSize(14)
-		if !unpadded {
-			panel.Padding(24)
+		dim := sz.Get().Width
+		if p.Side == Top || p.Side == Bottom {
+			dim = sz.Get().Height
 		}
-		switch p.Side {
-		case Left:
-			panel.Width(min(size, width)).FillHeight().AlignSelf(left).
-				BorderWidth(0, 1, 0, 0).BorderColor(tk.Border)
-		case Top:
-			panel.Absolute().Top(0).Left(0).Height(min(size, height)).FillWidth().
-				BorderWidth(0, 0, 1, 0).BorderColor(tk.Border)
-		case Bottom:
-			panel.Absolute().Bottom(0).Left(0).Height(min(size, height)).FillWidth().
-				BorderWidth(1, 0, 0, 0).BorderColor(tk.Border)
-		default:
-			panel.Width(min(size, width)).FillHeight().AlignSelf(right).
-				BorderWidth(0, 0, 0, 1).BorderColor(tk.Border)
+		return min(size, dim)
+	}
+	modal.Show(open, slideDuration, func(panel ui.Element, away func() float32) {
+		attrs := []s.Attr{
+			s.Gap(16),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			s.FontSize(14),
+			ui.LiveOpacity(func() float32 { return 1 - away() }),
+		}
+		if !unpadded {
+			attrs = append(attrs, s.Padding(24))
 		}
 		// away runs from 1 to 0 as the panel comes in, and back to 1 as it
 		// goes: a step off its edge and clear at either end.
-		panel.Opacity(1 - away)
+		pose := func() s.Transform {
+			a := away()
+			switch p.Side {
+			case Left:
+				return s.Transform{X: -a * slideOffset}
+			case Top:
+				return s.Transform{Y: -a * slideOffset}
+			case Bottom:
+				return s.Transform{Y: a * slideOffset}
+			default:
+				return s.Transform{X: a * slideOffset}
+			}
+		}
+		attrs = append(attrs, ui.LivePose(pose))
 		switch p.Side {
 		case Left:
-			panel.Translate(-away*slideOffset, 0)
+			attrs = append(attrs,
+				s.Width(func() s.Length { return s.Px(sizeFn()) }),
+				s.Height(s.Fill),
+				s.AlignSelf(left),
+				s.BorderWidth(0, 1, 0, 0),
+			)
 		case Top:
-			panel.Translate(0, -away*slideOffset)
+			attrs = append(attrs,
+				s.Position(s.Absolute), s.Top(0), s.Left(0),
+				s.Height(func() s.Length { return s.Px(sizeFn()) }),
+				s.Width(s.Fill),
+				s.BorderWidth(0, 0, 1, 0),
+			)
 		case Bottom:
-			panel.Translate(0, away*slideOffset)
+			attrs = append(attrs,
+				s.Position(s.Absolute), s.Bottom(0), s.Left(0),
+				s.Height(func() s.Length { return s.Px(sizeFn()) }),
+				s.Width(s.Fill),
+				s.BorderWidth(1, 0, 0, 0),
+			)
 		default:
-			panel.Translate(away*slideOffset, 0)
+			attrs = append(attrs,
+				s.Width(func() s.Length { return s.Px(sizeFn()) }),
+				s.Height(s.Fill),
+				s.AlignSelf(right),
+				s.BorderWidth(0, 0, 0, 1),
+			)
 		}
+		attrs = append(attrs, s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })))
+		panel.Style(attrs...)
 		if p.Title != "" {
 			panel.Label(p.Title)
 		}
@@ -116,29 +150,28 @@ func slide(c *ui.Context, open *bool, p Props, unpadded bool, content func()) ui
 			if p.HideClose {
 				return
 			}
-			if btn.Button(c, "", btn.ButtonProps{
+			btn.Button("", btn.ButtonProps{
 				Variant: btn.Ghost,
 				Size:    btn.SizeIconSM,
 				Icon:    xIcon,
 				Title:   "Close",
-			}).Absolute().End(12).Top(12).Clicked() {
-				*open = false
-				c.Invalidate()
-			}
+			}).Style(s.Position(s.Absolute), s.InsetEnd(12), s.Top(12)).OnClick(func() {
+				open.Set(false)
+			})
 		})
 	})
 }
 
 // Header draws the title and description block.
-func Header(c *ui.Context, title, description string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).Gap(6)
+func Header(title, description string) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Column().Style(s.Gap(6))
 	e.Children(func() {
 		if title != "" {
-			ui.Text(c, title).FontSize(18).FontWeight(600).TextColor(tk.Foreground)
+			ui.Text(title).Style(s.FontSize(18), s.FontWeight(600), s.TextColor(tk.Foreground))
 		}
 		if description != "" {
-			ui.Text(c, description).FontSize(14).TextColor(tk.MutedForeground)
+			ui.Text(description).Style(s.FontSize(14), s.TextColor(tk.MutedForeground))
 		}
 	})
 	return e

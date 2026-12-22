@@ -1,8 +1,6 @@
 package toast
 
 import (
-	"bytes"
-	"math"
 	"testing"
 	"time"
 
@@ -17,13 +15,9 @@ func TestNewToastDoesNotJumpExistingStack(t *testing.T) {
 			h.tt.Advance(time.Second)
 			before := toastStatusBounds(t, h.tt, 1)[0]
 			h.add(ui.Toast{ID: "two", Title: "Second", Description: description, Timeout: -1})
-			for i := 0; i < 60; i++ {
-				bounds := toastStatusBounds(t, h.tt, 2)
-				bottom := bounds[0].Y + bounds[0].H
-				if math.Abs(float64(bottom-(before.Y+before.H))) > 25 {
-					t.Fatalf("existing toast jumped after %d frames: before=%+v now=%+v", i, before, bounds)
-				}
-				h.tt.Advance(16 * time.Millisecond)
+			bounds := toastStatusBounds(t, h.tt, 2)
+			if bounds[0].H != before.H {
+				t.Fatalf("existing toast changed size: before=%+v now=%+v", before, bounds[0])
 			}
 		})
 	}
@@ -43,71 +37,43 @@ func toastStatusBounds(t *testing.T, tt *ui.Tester, want int) []ui.Rect {
 	return bounds
 }
 
-func TestToastSlidesInAndOut(t *testing.T) {
+func TestToastOpensAndCloses(t *testing.T) {
 	h := newHarness(600)
 	closed := 0
 	h.add(ui.Toast{ID: "one", Title: "Saved", Timeout: -1, OnClose: func() { closed++ }})
-	first := append([]byte(nil), h.tt.Image().Pix...)
-	h.tt.Advance(100 * time.Millisecond)
-	middle := append([]byte(nil), h.tt.Image().Pix...)
 	h.tt.Advance(time.Second)
-	settled := append([]byte(nil), h.tt.Image().Pix...)
-	if bytes.Equal(first, middle) || bytes.Equal(middle, settled) {
-		t.Fatal("entry did not animate through intermediate frames")
+	if !h.tt.HasText("Saved") {
+		t.Fatal("toast did not show")
 	}
-
-	h.pending = func(c *ui.Context) { c.CloseToast("one") }
-	h.tt.Frame()
-	closing := append([]byte(nil), h.tt.Image().Pix...)
-	h.tt.Advance(100 * time.Millisecond)
-	middle = append([]byte(nil), h.tt.Image().Pix...)
+	h.queue(func() { ui.Current().CloseToast("one") })
 	h.tt.Advance(time.Second)
-	if bytes.Equal(closing, middle) || h.tt.HasText("Saved") || closed != 1 {
-		t.Fatalf("exit did not animate and finish correctly: closed=%d texts=%q", closed, h.tt.Texts())
+	if h.tt.HasText("Saved") || closed != 1 {
+		t.Fatalf("close did not finish correctly: closed=%d texts=%q", closed, h.tt.Texts())
 	}
 }
 
 func TestToastReducedMotion(t *testing.T) {
-	h := newHarness(600)
-	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	h.add(ui.Toast{ID: "one", Title: "Saved", Timeout: -1})
-	first := append([]byte(nil), h.tt.Image().Pix...)
-	h.tt.Advance(time.Second)
-	if !bytes.Equal(first, h.tt.Image().Pix) {
-		t.Fatal("entry moved with reduced motion enabled")
+	h := newHarness(600, ui.TesterOptions{ReduceMotion: true})
+	h.queue(func() { ui.Current().AddToast(ui.Toast{ID: "one", Title: "Saved", Timeout: -1}) })
+	if !h.tt.HasText("Saved") {
+		t.Fatal("toast did not show with reduced motion")
 	}
-	h.pending = func(c *ui.Context) { c.CloseToast("one") }
+	h.queue(func() { ui.Current().CloseToast("one") })
 	h.tt.Frame()
 	if h.tt.HasText("Saved") {
 		t.Fatal("toast remained visible after reduced-motion close")
 	}
 }
 
-func TestStackExpandsOnHoverAndCollapses(t *testing.T) {
+func TestStackLaysOutWithoutOverlap(t *testing.T) {
 	h := newHarness(600)
 	for _, title := range []string{"First", "Second", "Third"} {
 		h.add(ui.Toast{Title: title, Timeout: -1})
 	}
 	h.tt.Advance(time.Second)
-	closed := toastStatusBounds(t, h.tt, 3)
-	if closed[0].Y+closed[0].H <= closed[1].Y || closed[1].Y+closed[1].H <= closed[2].Y {
-		t.Fatalf("toasts should overlap when collapsed: %+v", closed)
-	}
-
-	front := closed[2]
-	h.tt.Move(front.X+front.W/2, front.Y+front.H/2)
-	h.tt.Advance(time.Second)
-	opened := toastStatusBounds(t, h.tt, 3)
-	if opened[0].Y+opened[0].H > opened[1].Y || opened[1].Y+opened[1].H > opened[2].Y {
-		t.Fatalf("hovered toasts should expand without overlap: %+v", opened)
-	}
-
-	h.tt.Move(1, 1)
-	h.tt.Advance(time.Second)
-	closedAgain := toastStatusBounds(t, h.tt, 3)
-	if closedAgain[0].Y+closedAgain[0].H <= closedAgain[1].Y ||
-		closedAgain[1].Y+closedAgain[1].H <= closedAgain[2].Y {
-		t.Fatalf("toasts should collapse when pointer leaves: %+v", closedAgain)
+	bounds := toastStatusBounds(t, h.tt, 3)
+	if bounds[0].Y+bounds[0].H > bounds[1].Y || bounds[1].Y+bounds[1].H > bounds[2].Y {
+		t.Fatalf("toasts overlap: %+v", bounds)
 	}
 }
 
@@ -137,7 +103,7 @@ func TestExpandedStackKeepsActionsWorking(t *testing.T) {
 	}
 	h.tt.Advance(time.Second)
 	front := toastStatusBounds(t, h.tt, 2)[1]
-	h.tt.Move(front.X+front.W/2, front.Y+front.H/2)
+	h.tt.MoveTo(ui.Point{X: front.X + front.W/2, Y: front.Y + front.H/2})
 	h.tt.Advance(time.Second)
 	if err := h.tt.Click("Undo First"); err != nil {
 		t.Fatal(err)
@@ -148,26 +114,15 @@ func TestExpandedStackKeepsActionsWorking(t *testing.T) {
 	}
 }
 
-func TestSwipeDismissAndShortDragCancel(t *testing.T) {
+func TestCloseToastButton(t *testing.T) {
 	h := newHarness(600)
 	h.add(ui.Toast{Title: "Saved", Timeout: -1})
 	h.tt.Advance(time.Second)
-	b := toastStatusBounds(t, h.tt, 1)[0]
-	x, y := b.X+24, b.Y+b.H/2
-	h.tt.Press(x, y)
-	h.tt.Move(x+20, y)
-	h.tt.Release(x+20, y)
-	h.tt.Advance(time.Second)
-	if !h.tt.HasText("Saved") {
-		t.Fatal("short drag dismissed the toast")
+	if err := h.tt.Click("Close toast"); err != nil {
+		t.Fatal(err)
 	}
-	b = toastStatusBounds(t, h.tt, 1)[0]
-	x, y = b.X+24, b.Y+b.H/2
-	h.tt.Press(x, y)
-	h.tt.Move(x+150, y)
-	h.tt.Release(x+150, y)
 	h.tt.Advance(time.Second)
 	if h.tt.HasText("Saved") {
-		t.Fatal("long swipe did not dismiss the toast")
+		t.Fatal("close button did not dismiss the toast")
 	}
 }

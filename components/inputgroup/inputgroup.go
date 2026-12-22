@@ -6,6 +6,7 @@ package inputgroup
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/addonmark"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -41,39 +42,52 @@ type Props struct {
 	Disabled bool
 	// Invalid rings the group with the destructive color.
 	Invalid bool
-	// Control receives the built field for the current frame. Use it to bind
-	// a Field label or description; do not retain the element across frames.
+	// Control receives the built field. Use it to bind a Field label or
+	// description.
 	Control *ui.Element
 }
 
-// InputGroup draws the row around *value.
-func InputGroup(c *ui.Context, value *string, p Props) ui.Element {
-	return group(c, p, func() ui.Element {
-		tk := theme.TokensOf(c)
+// InputGroup draws the row around value.
+func InputGroup(value *ui.Signal[string], p Props) ui.Element {
+	return group(p, func() ui.Element {
+		tk := theme.TokensOf()
 		var field ui.Element
 		if p.Textarea {
 			min := p.MinHeight
 			if min <= 0 {
 				min = 64
 			}
-			field = ui.TextAreaBase(c, value).Lines(3, 1<<20).MinHeight(min).
-				Padding(8, 10).FillWidth().
-				FontSize(14).TextColor(tk.Foreground).FocusRing(false).
-				Border(0, ui.Transparent).Background(ui.Transparent)
+			field = ui.TextAreaBase(value).Lines(3, 1<<20).Style(
+				s.MinHeight(min), s.Padding(8, 10), s.Width(s.Fill), s.FontSize(14),
+				s.TextColor(tk.Foreground), s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent),
+			).FocusRing(false)
 		} else {
-			field = ui.TextInputBase(c, value).Height(30).
-				PaddingStart(fieldPad(p, true)).PaddingEnd(fieldPad(p, false)).Grow(1).
-				FontSize(14).TextColor(tk.Foreground).FocusRing(false).
-				Border(0, ui.Transparent).Background(ui.Transparent)
+			ti := ui.TextInputBase(value)
+			ti.Style(
+				s.Height(30), s.PaddingStart(fieldPad(p, true)), s.PaddingEnd(fieldPad(p, false)),
+				s.Grow(1), s.FontSize(14), s.TextColor(tk.Foreground),
+				s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent),
+			).FocusRing(false)
+			if p.Mono {
+				ti.Style(s.Font("monospace"))
+			}
+			if p.Password {
+				ti.Password(true)
+			}
+			if p.Placeholder != "" {
+				ti.Placeholder(p.Placeholder)
+			}
+			ti.Invalid(p.Invalid)
+			field = ti.Element
 		}
-		if p.Mono {
-			field.Font("monospace")
-		}
-		if p.Password {
-			field.Password()
-		}
-		if p.Placeholder != "" {
-			field.Placeholder(p.Placeholder)
+		if p.Textarea {
+			if p.Mono {
+				field.Style(s.Font("monospace"))
+			}
+			if p.Placeholder != "" {
+				field.Placeholder(p.Placeholder)
+			}
+			field.Invalid(p.Invalid)
 		}
 		return field
 	})
@@ -82,21 +96,21 @@ func InputGroup(c *ui.Context, value *string, p Props) ui.Element {
 // Custom draws the group around a caller-supplied control. The callback must
 // create and return the focusable control; style it for the group (transparent
 // background, no border or own focus ring). Set Textarea for a vertical field.
-func Custom(c *ui.Context, p Props, control func() ui.Element) ui.Element {
-	return group(c, p, control)
+func Custom(p Props, control func() ui.Element) ui.Element {
+	return group(p, control)
 }
 
 // TimeInput draws the row around ui.TimeInput's segmented time-of-day
 // field: hours and minutes take the focus and step on their own, so editing
-// never touches the separator. MyGo's field has no seconds segment; the
-// seconds of *tm are kept untouched.
-func TimeInput(c *ui.Context, tm *time.Time, p Props) ui.Element {
-	return group(c, p, func() ui.Element {
-		tk := theme.TokensOf(c)
-		field := ui.TimeInput(c, tm).Height(30).
-			PaddingStart(fieldPad(p, true)).PaddingEnd(fieldPad(p, false)).Grow(1).
-			FontSize(14).TextColor(tk.Foreground).FocusRing(false).
-			Border(0, ui.Transparent).Background(ui.Transparent)
+// never touches the separator.
+func TimeInput(tm *ui.Signal[time.Time], p Props) ui.Element {
+	return group(p, func() ui.Element {
+		tk := theme.TokensOf()
+		field := ui.TimeInput(tm).Style(
+			s.Height(30), s.PaddingStart(fieldPad(p, true)), s.PaddingEnd(fieldPad(p, false)),
+			s.Grow(1), s.FontSize(14), s.TextColor(tk.Foreground),
+			s.BorderWidth(0), s.BorderColor(s.Transparent), s.Background(s.Transparent),
+		).FocusRing(false)
 		return field
 	})
 }
@@ -113,90 +127,105 @@ func fieldPad(p Props, start bool) float32 {
 	return 10
 }
 
-func group(c *ui.Context, p Props, field func() ui.Element) ui.Element {
-	tk := theme.TokensOf(c)
-	bg := ui.Transparent
-	if tk.Dark {
-		bg = theme.Over(tk.Background, tk.Input.Alpha(0.3))
-	}
+func group(p Props, field func() ui.Element) ui.Element {
+	tk := theme.TokensOf()
+	bg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Disabled {
+			a := float32(0.5)
+			if t.Dark {
+				a = 0.8
+			}
+			return theme.Over(t.Background, t.Input.Alpha(a))
+		}
+		if t.Dark {
+			return theme.Over(t.Background, t.Input.Alpha(0.3))
+		}
+		return s.Transparent
+	})
+	border := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if p.Invalid {
+			if t.Dark {
+				return t.Destructive.Alpha(0.5)
+			}
+			return t.Destructive
+		}
+		return t.Input
+	})
 	radius := p.Radius
 	if radius <= 0 {
 		radius = tk.Radius
 	}
-	shell := ui.Column(c).Role(ui.RoleGroup).Radius(radius).
-		Border(1, tk.Input).Background(bg).Shrink(0)
-	if p.Width > 0 {
-		shell.Width(p.Width)
-	} else {
-		shell.FillWidth()
+	attrs := []s.Attr{
+		s.Radius(radius), s.BorderWidth(1), s.BorderColor(border), s.Background(bg), s.NoShrink(true),
 	}
+	if p.Width > 0 {
+		attrs = append(attrs, s.Width(p.Width))
+	} else {
+		attrs = append(attrs, s.Width(s.Fill))
+	}
+	if p.Invalid {
+		ring := theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if t.Dark {
+				return t.Destructive.Alpha(0.4)
+			}
+			return t.Destructive.Alpha(0.2)
+		})
+		attrs = append(attrs, s.Shadow(s.BoxShadow{Spread: 3, Color: ring}))
+	} else if !p.Disabled {
+		attrs = append(attrs, s.FocusWithin(
+			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring })),
+			s.Shadow(s.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })}),
+		))
+	}
+	shell := ui.Column().Role(ui.RoleGroup).Style(attrs...)
 	if p.Disabled {
 		shell.Disabled(true)
-		// The disabled group fills with input/50 (dark /80), as
-		// has-disabled:bg-input/50; Disabled halves the whole group once.
-		a := float32(0.5)
-		if tk.Dark {
-			a = 0.8
-		}
-		bg = theme.Over(tk.Background, tk.Input.Alpha(a))
-		shell.Background(bg)
 	}
 
-	focused := false
 	buildField := func() {
 		control := field().Invalid(p.Invalid)
 		if p.Control != nil {
 			*p.Control = control
 		}
-		focused = control.FocusWithin()
 	}
 	shell.Children(func() {
 		if p.BlockStart != nil {
-			blockAddon(c, p.BlockStart, true, p.BlockStartBorder)
+			blockAddon(p.BlockStart, true, p.BlockStartBorder)
 		}
 		if p.Textarea && p.Start == nil && p.End == nil {
 			buildField()
 		} else {
-			row := ui.Row(c).AlignItems(ui.Center).FillWidth()
+			rowAttrs := []s.Attr{s.Align(s.Center), s.Width(s.Fill)}
 			if !p.Textarea {
-				row.Height(32)
+				rowAttrs = append(rowAttrs, s.Height(32))
 			}
+			row := ui.Row().Style(rowAttrs...)
 			row.Children(func() {
 				if p.Start != nil {
-					addon(c, p.Start, true)
+					addon(p.Start, true)
 				}
 				buildField()
 				if p.End != nil {
-					addon(c, p.End, false)
+					addon(p.End, false)
 				}
 			})
 		}
 		if p.BlockEnd != nil {
-			blockAddon(c, p.BlockEnd, false, p.BlockEndBorder)
+			blockAddon(p.BlockEnd, false, p.BlockEndBorder)
 		}
 	})
-
-	if !p.Disabled && (focused || p.Invalid) {
-		border, ring := tk.Ring, tk.Ring.Alpha(0.5)
-		if p.Invalid {
-			border, ring = tk.Destructive, tk.Destructive.Alpha(0.2)
-			if tk.Dark {
-				ring = tk.Destructive.Alpha(0.4)
-			}
-		}
-		shell.Border(1, border).Shadow(0, 0, 0, 3, ring)
-	}
 	return shell
 }
 
 // blockAddon draws a header or footer with an optional separator.
-func blockAddon(c *ui.Context, content func(), start, separator bool) {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(8, 10).FillWidth()
-	if separator && start {
-		e.BorderWidth(0, 0, 1, 0).BorderColor(tk.Input)
-	} else if separator {
-		e.BorderWidth(1, 0, 0, 0).BorderColor(tk.Input)
+func blockAddon(content func(), start, separator bool) {
+	e := ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(8, 10), s.Width(s.Fill))
+	if separator {
+		if start {
+			e.Style(s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Input })))
+		} else {
+			e.Style(s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Input })))
+		}
 	}
 	e.Children(content)
 }
@@ -205,30 +234,28 @@ func blockAddon(c *ui.Context, content func(), start, separator bool) {
 // cn-input-group-addon-align-inline-*. An addon holding a button or kbd
 // pulls 4.8 / 2.4px toward the border (has-[>button]:-mr-[0.3rem],
 // has-[>kbd]:-mr-[0.15rem]), so the button sits ~4px from the border.
-func addon(c *ui.Context, content func(), start bool) {
-	e := ui.Row(c).Center().Gap(8).Shrink(0)
-	pull := ui.Local(e, "pull", func() float32 { return 0 })
-	prev := addonmark.Push(pull)
+func addon(content func(), start bool) {
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.NoShrink(true))
+	var pull float32
+	prev := addonmark.Push(&pull)
 	e.Children(func() {
-		inner := ui.Row(c).Center().Gap(8)
+		inner := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8))
 		inner.Children(content)
 	})
 	addonmark.Pop(prev)
 	if start {
-		e.PaddingStart(8)
-		e.MarginStart(-*pull)
+		e.Style(s.PaddingStart(8), s.MarginStart(-pull))
 	} else {
-		e.PaddingEnd(8)
-		e.MarginEnd(-*pull)
+		e.Style(s.PaddingEnd(8), s.MarginEnd(-pull))
 	}
 }
 
 // Text draws a muted addon label.
-func Text(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(14).TextColor(theme.TokensOf(c).MutedForeground)
+func Text(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(14), s.TextColor(theme.TokensOf().MutedForeground))
 }
 
 // Icon draws a muted addon glyph.
-func Icon(c *ui.Context, svg *ui.SVG) ui.Element {
-	return ui.Icon(c, svg).FontSize(16).TextColor(theme.TokensOf(c).MutedForeground)
+func Icon(svg *ui.SVG) ui.Element {
+	return ui.Icon(svg).Style(s.FontSize(16), s.TextColor(theme.TokensOf().MutedForeground))
 }

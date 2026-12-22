@@ -5,7 +5,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/components/internal/frost"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -38,12 +40,16 @@ type Props struct {
 	OverlayMinOpacity float32
 	// StackDepth is the number of open drawers mounted above this one.
 	StackDepth int
+	// Depth, when set, gives the number of open drawers mounted above this one
+	// now: drawers created once can report the stack as it changes, over
+	// StackDepth.
+	Depth func() int
 
 	// SnapPoints apply to vertical drawers. Values in (0, 1] are viewport
 	// fractions; values above 1 are DIPs. The drawer opens at the lowest point
 	// by default. SnapPoint optionally controls the active value in these units.
 	SnapPoints        []float32
-	SnapPoint         *float32
+	SnapPoint         *ui.Signal[float32]
 	OnSnapPointChange func(float32)
 }
 
@@ -51,19 +57,17 @@ const duration = 400 * time.Millisecond
 
 var curve = ui.CubicBezier(.22, 1, .36, 1)
 
-type animationKey uint8
+var heightTransition = ui.Transition{
+	Animation: ui.Animation{Duration: 250 * time.Millisecond, Ease: curve},
+	Size:      true,
+}
 
-const (
-	enter animationKey = iota
-	exit
-)
-
-type state struct {
-	shown         bool
-	snap, drag    float32
-	swipe, locked bool
-	cross         float32
-	exitOffset    float32
+// depth reports how many open drawers sit above this one now.
+func (p Props) depth() int {
+	if p.Depth != nil {
+		return p.Depth()
+	}
+	return p.StackDepth
 }
 
 type point struct {
@@ -72,177 +76,398 @@ type point struct {
 
 // Drawer binds its visibility to open. Build header, body and footer inside
 // content. Closing actions can clear open; Escape and swipe do so automatically.
-func Drawer(c *ui.Context, open *bool, p Props, content func()) ui.Element {
-	anchor := ui.Box(c).Absolute().Size(0, 0).PassThrough()
-	s := ui.Local(anchor, "drawer", func() state { return state{} })
-	opening := *open && !s.shown
-	if !*open && !s.shown {
-		return ui.Element{}
-	}
-	s.shown = true
-	width, height := c.Size()
-	tk := theme.TokensOf(c)
+func Drawer(open *ui.Signal[bool], p Props, content func()) {
+	c := ui.Current()
+	rtl := direction.RTL()
 	side := p.SwipeDirection
 	vertical := side == Down || side == Up
-	inset := p.Inset
-	if inset <= 0 {
-		inset = 8
-	}
-	inset = min(inset, min(width, height)/4)
-	maxHeight := p.MaxHeight
-	if maxHeight <= 0 {
-		maxHeight = max(height*.5, height-96)
-	}
-	maxHeight = min(maxHeight, height-2*inset)
-	points := snapPoints(p, vertical, height, height-2*inset)
-	active := 0
-	if len(points) > 0 {
-		if opening {
-			s.snap = points[0].value
+	winSize := c.Size()
+
+	shown := ui.NewSignal(open.Peek())
+	snapSig := ui.NewSignal(float32(0))
+	dragSig := ui.NewSignal(float32(0))
+	swipingSig := ui.NewSignal(false)
+	lockedSig := ui.NewSignal(false)
+	exitOffsetSig := ui.NewSignal(float32(0))
+
+	progress := ui.AnimateTo(func() float32 {
+		if open.Get() {
+			return 1
 		}
-		want := s.snap
-		if p.SnapPoint != nil {
-			want = *p.SnapPoint
+		return 0
+	}, ui.Animation{Duration: duration, Ease: curve})
+
+	computeMetrics := func() (width, height, inset, maxHeight float32, points []point, active int) {
+		sz := winSize.Get()
+		width, height = sz.Width, sz.Height
+		if width <= 0 {
+			width = 800
 		}
-		for i, pt := range points {
-			if pt.value == want {
-				active = i
-				break
+		if height <= 0 {
+			height = 600
+		}
+		inset = p.Inset
+		if inset <= 0 {
+			inset = 8
+		}
+		inset = min(inset, min(width, height)/4)
+		maxHeight = p.MaxHeight
+		if maxHeight <= 0 {
+			maxHeight = max(height*.5, height-96)
+		}
+		maxHeight = min(maxHeight, height-2*inset)
+		points = snapPoints(p, vertical, height, height-2*inset)
+		if len(points) > 0 {
+			want := snapSig.Get()
+			if p.SnapPoint != nil {
+				want = p.SnapPoint.Get()
+			}
+			for i, pt := range points {
+				if pt.value == want {
+					active = i
+					break
+				}
 			}
 		}
-	}
-	if !*open {
-		s.swipe, s.locked, s.drag, s.cross = false, false, 0, 0
-	} else {
-		s.exitOffset = 0
+		return
 	}
 
-	var panel ui.Element
-	ui.Overlay(c, func() {
-		layer := ui.Box(c).Key(open).Absolute().Left(0).Right(0).Top(0).Bottom(0)
-		if p.NonModal {
-			layer.PassThrough()
+	ui.Watch(open.Get, func(isOpen, _ bool) {
+		if isOpen {
+			if !shown.Peek() {
+				_, _, _, _, points, _ := computeMetrics()
+				if len(points) > 0 && snapSig.Peek() == 0 {
+					snapSig.Set(points[0].value)
+				}
+			}
+			shown.Set(true)
+			exitOffsetSig.Set(0)
 		} else {
-			layer.Modal()
+			swipingSig.Set(false)
+			lockedSig.Set(false)
+			dragSig.Set(0)
 		}
-		key, from, to := enter, float32(0), float32(1)
-		if !*open {
-			key, from, to = exit, 1, 0
-		}
-		progress := layer.Keyframes(key, []ui.Keyframe{{At: 0, Value: from}, {At: duration, Value: to, Ease: curve}}, ui.KeyframeOptions{})
-		if key == exit && progress <= .001 {
-			*s = state{}
-			c.Invalidate()
-			return
-		}
-		var dim float32
-		if !p.NonModal && p.StackDepth == 0 {
-			layer.Draw(func(pt *ui.Painter, r ui.Rect) {
-				frost.Paint(pt, r, 8*dim, .30*dim)
-			})
-		}
+	})
 
-		layer.Children(func() {
-			panel = ui.Column(c).Absolute().Role(ui.RoleDialog).Label(p.Title).
-				Radius(min(24, tk.Radius+12)).Clip().MinHeight(0).
-				Background(tk.Popover).TextColor(tk.Foreground).FontSize(14).
-				Border(1, tk.Border).Shadow(0, 10, 25, -5, ui.RGBA(0, 0, 0, .18))
-			if p.ShowSwipeHandle {
-				switch side {
-				case Down:
-					panel.Padding(12, 0, 0, 0)
-				case Up:
-					panel.Padding(0, 0, 12, 0)
-				}
-			}
-			if *open && !opening && p.StackDepth == 0 &&
-				(layer.OverlayShortcut(0, ui.KeyEscape) || !p.DisablePointerDismissal && panel.PressedOutside()) {
-				*open = false
-				c.Invalidate()
-			}
+	ui.Watch(func() bool { return !open.Get() && progress.Get() <= 0.001 }, func(done, _ bool) {
+		if done && shown.Peek() {
+			shown.Set(false)
+			exitOffsetSig.Set(0)
+		}
+	})
 
-			extent := position(panel, p, width, inset, maxHeight, vertical)
-			if vertical {
-				extent = panel.Bounds().H
-				if extent <= 0 {
-					extent = maxHeight
-				}
-			}
-			if len(points) > 0 {
-				extent = points[active].height
-			}
-			var handle ui.Element
-			panel.Children(func() {
-				content()
-				handle = swipeHandle(c, p, tk, vertical)
-			})
-			if *open && p.StackDepth == 0 {
-				swiping(c, panel, handle, open, s, p, points, active, extent)
-			}
+	setSnap := func(value float32) {
+		snapSig.Set(value)
+		if p.SnapPoint != nil {
+			p.SnapPoint.Set(value)
+		}
+		if p.OnSnapPointChange != nil {
+			p.OnSnapPointChange(value)
+		}
+	}
 
-			offset := float32(0)
-			if s.locked {
-				offset = s.drag
+	ui.Show(shown, func() {
+		tk := theme.TokensOf()
+		ui.Overlay(func() {
+			layer := ui.Box().Style(
+				style.Position(style.Absolute),
+				style.Left(0),
+				style.Right(0),
+				style.Top(0),
+				style.Bottom(0),
+			)
+			if rtl {
+				layer.Direction(ui.RightToLeft)
 			}
-			if len(points) > 0 {
-				h := min(points[len(points)-1].height, extent-offset)
-				panel.Height(max(points[0].height, h)).MaxHeight(height - 2*inset)
-				offset = max(0, offset-(extent-points[0].height))
-				if !s.swipe {
-					panel.Transition(ui.ElementTransition{Height: true, Duration: 250 * time.Millisecond, Ease: curve})
-				}
+			if p.NonModal {
+				layer.PassThrough(true)
 			} else {
-				offset = max(0, offset)
+				layer.Modal()
 			}
-			offset += s.exitOffset * progress
-			minDim := max(0, min(1, p.OverlayMinOpacity))
-			if len(points) > 0 && p.OverlayMinOpacity == 0 {
-				minDim = .5
+
+			var panel ui.Element
+			currentExtent := func() float32 {
+				width, _, inset, maxHeight, points, active := computeMetrics()
+				if len(points) > 0 {
+					return points[active].height
+				}
+				if vertical {
+					if panel.Valid() {
+						if h := panel.Bounds().H; h > 0 {
+							return h
+						}
+					}
+					if p.Height > 0 {
+						return min(p.Height, maxHeight)
+					}
+					return maxHeight
+				}
+				size := p.Width
+				if size <= 0 {
+					size = width * .75
+					if width >= 640 {
+						size = 384
+					}
+				}
+				return min(size, width-2*inset)
 			}
-			dim = progress * max(minDim, 1-max(0, offset)/max(1, extent))
-			if p.StackDepth > 0 {
-				scale := max(.75, 1-.05*float32(p.StackDepth))
-				panel.Scale(scale, scale)
-				offset -= 16 * float32(p.StackDepth)
-				originX, originY := along(side, -.5)
-				panel.TransformOrigin(.5+originX, .5+originY)
+
+			if !p.NonModal {
+				ui.Effect(func() {
+					_ = progress.Get()
+					_ = lockedSig.Get()
+					_ = dragSig.Get()
+					_ = exitOffsetSig.Get()
+					_ = p.depth()
+					layer.Repaint()
+				})
+				layer.Draw(func(pt *ui.Painter, r ui.Rect) {
+					if p.depth() > 0 {
+						return
+					}
+					prog := progress.Peek()
+					_, _, _, _, points, _ := computeMetrics()
+					extent := currentExtent()
+					offset := float32(0)
+					if lockedSig.Peek() {
+						offset = dragSig.Peek()
+					}
+					if len(points) > 0 {
+						offset = max(0, offset-(extent-points[0].height))
+					} else {
+						offset = max(0, offset)
+					}
+					offset += exitOffsetSig.Peek() * prog
+					minDim := max(0, min(1, p.OverlayMinOpacity))
+					if len(points) > 0 && p.OverlayMinOpacity == 0 {
+						minDim = .5
+					}
+					dim := prog * max(minDim, 1-max(0, offset)/max(1, extent))
+					frost.Paint(pt, r, 8*dim, .30*dim)
+				})
 			}
-			x, y := along(side, offset+(1-progress)*(extent+inset+2))
-			// along points inward, so negate to move with the swipe.
-			panel.Translate(-x, -y)
+
+			layer.OverlayShortcut(0, ui.KeyEscape, func() {
+				if p.depth() > 0 {
+					return
+				}
+				if open.Peek() {
+					open.Set(false)
+				}
+			})
+
+			layer.Children(func() {
+				attrs := []style.Attr{
+					style.Position(style.Absolute),
+					style.Radius(min(24, tk.Radius+12)),
+					style.Overflow(style.Clip),
+					style.MinHeight(0),
+					style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+					style.FontSize(14),
+					style.BorderWidth(1),
+					style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
+					style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 25, Spread: -5, Color: style.RGBA(0, 0, 0, .18)}),
+					style.Dynamic(func() style.Attr {
+						width, height, inset, maxHeight, points, _ := computeMetrics()
+						prog := progress.Get()
+						var list []style.Attr
+						if vertical {
+							list = append(list, style.Left(inset), style.Right(inset), style.MaxHeight(maxHeight))
+							if p.Height > 0 && len(points) == 0 {
+								list = append(list, style.Height(p.Height))
+							}
+							if side == Up {
+								list = append(list, style.Top(inset))
+							} else {
+								list = append(list, style.Bottom(inset))
+							}
+						} else {
+							size := p.Width
+							if size <= 0 {
+								size = width * .75
+								if width >= 640 {
+									size = 384
+								}
+							}
+							size = min(size, width-2*inset)
+							list = append(list, style.Top(inset), style.Bottom(inset), style.Width(size))
+							if side == Left {
+								list = append(list, style.Left(inset))
+							} else {
+								list = append(list, style.Right(inset))
+							}
+						}
+
+						extent := currentExtent()
+						offset := float32(0)
+						if lockedSig.Get() {
+							offset = dragSig.Get()
+						}
+						if len(points) > 0 {
+							h := min(points[len(points)-1].height, extent-offset)
+							list = append(list,
+								style.Height(max(points[0].height, h)),
+								style.MaxHeight(height-2*inset),
+							)
+							offset = max(0, offset-(extent-points[0].height))
+							if !swipingSig.Get() {
+								list = append(list, ui.Animate(&heightTransition))
+							}
+						} else {
+							offset = max(0, offset)
+						}
+						offset += exitOffsetSig.Get() * prog
+						if d := p.depth(); d > 0 {
+							sc := max(.75, 1-.05*float32(d))
+							originX, originY := along(side, -.5)
+							list = append(list, style.Scale(sc), style.Origin(.5+originX, .5+originY))
+							offset -= 16 * float32(d)
+						}
+						x, y := along(side, offset+(1-prog)*(extent+inset+2))
+						list = append(list, style.X(-x), style.Y(-y))
+						return style.Of(list...)
+					}),
+				}
+				if p.ShowSwipeHandle {
+					switch side {
+					case Down:
+						attrs = append(attrs, style.Padding(12, 0, 0, 0))
+					case Up:
+						attrs = append(attrs, style.Padding(0, 0, 12, 0))
+					}
+				}
+				panel = ui.Column().Style(attrs...).Role(ui.RoleDialog).Label(p.Title)
+				if !p.DisablePointerDismissal {
+					panel.OnPressOutside(func() {
+						if p.depth() > 0 {
+							return
+						}
+						if open.Peek() {
+							open.Set(false)
+						}
+					})
+				}
+
+				var handle ui.Element
+				panel.Children(func() {
+					content()
+					handle = swipeHandle(p, vertical)
+				})
+
+				if p.StackDepth == 0 {
+					var dragging bool
+					var startWin ui.Point
+					var lastWin ui.Point
+					var lastTime time.Time
+					var vx, vy float32
+					ax, ay := along(side, -1)
+
+					onPtr := func(ev ui.PointerEvent) {
+						if !open.Peek() {
+							return
+						}
+						switch ev.Kind {
+						case ui.PointerPress:
+							if ev.Button != 0 {
+								return
+							}
+							dragging = true
+							startWin = ev.Window
+							lastWin = ev.Window
+							lastTime = time.Now()
+							vx, vy = 0, 0
+							swipingSig.Set(true)
+							lockedSig.Set(false)
+							dragSig.Set(0)
+						case ui.PointerMove:
+							if !dragging {
+								return
+							}
+							now := time.Now()
+							if dt := float32(now.Sub(lastTime).Seconds()); dt > 0.001 {
+								vx = (ev.Window.X - lastWin.X) / dt
+								vy = (ev.Window.Y - lastWin.Y) / dt
+							}
+							lastWin = ev.Window
+							lastTime = now
+							dx := ev.Window.X - startWin.X
+							dy := ev.Window.Y - startWin.Y
+							drag := ax*dx + ay*dy
+							cross := ay*dx + ax*dy
+							dragSig.Set(drag)
+							if !lockedSig.Peek() && abs(drag) >= 5 && abs(drag) > abs(cross) {
+								lockedSig.Set(true)
+							}
+						case ui.PointerRelease:
+							if !dragging {
+								return
+							}
+							dragging = false
+							if lockedSig.Peek() {
+								_, _, _, _, points, active := computeMetrics()
+								extent := currentExtent()
+								drag := dragSig.Peek()
+								projected := drag + max(-180, min(180, (ax*vx+ay*vy)*.12))
+								if len(points) == 0 {
+									if projected > min(110, max(40, extent*.28)) {
+										exitOffsetSig.Set(max(0, drag))
+										open.Set(false)
+									}
+								} else {
+									target := extent - projected
+									best := active
+									for i, pt := range points {
+										if abs(pt.height-target) < abs(points[best].height-target) {
+											best = i
+										}
+									}
+									if active == 0 && projected > min(110, max(40, extent*.28)) {
+										exitOffsetSig.Set(max(0, drag))
+										open.Set(false)
+									} else if best != active {
+										setSnap(points[best].value)
+									}
+								}
+							}
+							swipingSig.Set(false)
+							lockedSig.Set(false)
+							dragSig.Set(0)
+						case ui.PointerCancel:
+							dragging = false
+							swipingSig.Set(false)
+							lockedSig.Set(false)
+							dragSig.Set(0)
+						}
+					}
+
+					panel.OnPointer(onPtr)
+					if handle.Valid() {
+						handle.OnPointer(onPtr)
+						if len(p.SnapPoints) > 1 {
+							handle.Role(ui.RoleButton).Label("Resize drawer").Focusable()
+							larger, smaller := ui.KeyUp, ui.KeyDown
+							if side == Up {
+								larger, smaller = smaller, larger
+							}
+							handle.OnShortcut(0, larger, func() {
+								_, _, _, _, points, active := computeMetrics()
+								if active < len(points)-1 {
+									setSnap(points[active+1].value)
+								}
+							})
+							handle.OnShortcut(0, smaller, func() {
+								_, _, _, _, points, active := computeMetrics()
+								if active > 0 {
+									setSnap(points[active-1].value)
+								}
+							})
+						}
+					}
+				}
+			})
 		})
 	})
-	return panel
-}
-
-func position(panel ui.Element, p Props, width, inset, maxHeight float32, vertical bool) float32 {
-	if vertical {
-		panel.Left(inset).Right(inset).MaxHeight(maxHeight)
-		if p.Height > 0 {
-			panel.Height(p.Height)
-		}
-		if p.SwipeDirection == Up {
-			panel.Top(inset)
-		} else {
-			panel.Bottom(inset)
-		}
-		return maxHeight
-	}
-	size := p.Width
-	if size <= 0 {
-		size = width * .75
-		if width >= 640 {
-			size = 384
-		}
-	}
-	size = min(size, width-2*inset)
-	panel.Top(inset).Bottom(inset).Width(size)
-	if p.SwipeDirection == Left {
-		panel.Left(inset)
-	} else {
-		panel.Right(inset)
-	}
-	return size
 }
 
 func snapPoints(p Props, vertical bool, viewport, capHeight float32) []point {
@@ -289,125 +514,58 @@ func along(side SwipeDirection, distance float32) (x, y float32) {
 	}
 }
 
-func swipeHandle(c *ui.Context, p Props, tk *theme.Tokens, vertical bool) ui.Element {
-	e := ui.Box(c).Shrink(0).Center().Cursor(ui.CursorGrab)
+func swipeHandle(p Props, vertical bool) ui.Element {
+	attrs := []style.Attr{
+		style.Position(style.Absolute),
+		style.NoShrink(true),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.Cursor(style.CursorGrab),
+	}
 	switch p.SwipeDirection {
 	case Up:
-		e.Absolute().Bottom(0).Left(0).Right(0).Height(12)
+		attrs = append(attrs, style.Bottom(0), style.Left(0), style.Right(0), style.Height(12))
 	case Left:
-		e.Absolute().Right(0).Top(0).Bottom(0).Width(12)
+		attrs = append(attrs, style.Right(0), style.Top(0), style.Bottom(0), style.Width(12))
 	case Right:
-		e.Absolute().Left(0).Top(0).Bottom(0).Width(12)
+		attrs = append(attrs, style.Left(0), style.Top(0), style.Bottom(0), style.Width(12))
 	default:
-		e.Absolute().Top(0).Left(0).Right(0).Height(12)
+		attrs = append(attrs, style.Top(0), style.Left(0), style.Right(0), style.Height(12))
 	}
+	e := ui.Box().Style(attrs...)
 	if p.ShowSwipeHandle && p.StackDepth == 0 {
 		e.Children(func() {
-			bar := ui.Box(c).Radius(999).Background(tk.Muted)
-			if vertical {
-				bar.Size(100, 6)
-			} else {
-				bar.Size(6, 100)
+			barAttrs := []style.Attr{
+				style.Radius(999),
+				style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })),
 			}
+			if vertical {
+				barAttrs = append(barAttrs, style.Width(100), style.Height(6))
+			} else {
+				barAttrs = append(barAttrs, style.Width(6), style.Height(100))
+			}
+			ui.Box().Style(barAttrs...)
 		})
 	}
 	return e
 }
 
-func swiping(c *ui.Context, panel, grip ui.Element, open *bool, s *state, p Props, points []point, active int, extent float32) {
-	// The panel catches gestures on its free surface. A button or input
-	// inside it still takes its own press, and scroll regions can scroll.
-	px, py, panelHeld := panel.Dragged()
-	pvx, pvy, panelEnded := panel.DragEnded()
-	dx, dy, held := grip.Dragged()
-	vx, vy, ended := grip.DragEnded()
-	if panelHeld {
-		dx, dy, held = px, py, true
-	}
-	if panelEnded {
-		vx, vy, ended = pvx, pvy, true
-	}
-	cancelled := grip.PressCanceled() || panel.PressCanceled()
-	ax, ay := along(p.SwipeDirection, -1)
-	if held {
-		s.swipe = true
-		s.drag += ax*dx + ay*dy
-		s.cross += ay*dx + ax*dy
-		if !s.locked && abs(s.drag) >= 5 && abs(s.drag) > abs(s.cross) {
-			s.locked = true
-		}
-	}
-	if len(points) > 1 {
-		// The handle is also usable without a pointer.
-		grip.Role(ui.RoleButton).Label("Resize drawer").Focusable()
-		larger, smaller := ui.KeyUp, ui.KeyDown
-		if p.SwipeDirection == Up {
-			larger, smaller = smaller, larger
-		}
-		if grip.Focused() && active < len(points)-1 && grip.Shortcut(0, larger) {
-			setSnap(c, s, p, points[active+1].value)
-		}
-		if grip.Focused() && active > 0 && grip.Shortcut(0, smaller) {
-			setSnap(c, s, p, points[active-1].value)
-		}
-	}
-	if ended && s.locked {
-		projected := s.drag + max(-180, min(180, (ax*vx+ay*vy)*.12))
-		if len(points) == 0 {
-			if projected > min(110, max(40, extent*.28)) {
-				*open = false
-				s.exitOffset = max(0, s.drag)
-			}
-		} else {
-			target := extent - projected
-			best := active
-			for i, pt := range points {
-				if abs(pt.height-target) < abs(points[best].height-target) {
-					best = i
-				}
-			}
-			if active == 0 && projected > min(110, max(40, extent*.28)) {
-				*open = false
-				s.exitOffset = max(0, s.drag)
-			} else if best != active {
-				setSnap(c, s, p, points[best].value)
-			}
-		}
-		c.Invalidate()
-	}
-	if ended || cancelled || !held {
-		if s.swipe {
-			c.Invalidate()
-		}
-		s.drag, s.cross, s.swipe, s.locked = 0, 0, false, false
-	}
-}
-
-func setSnap(c *ui.Context, s *state, p Props, value float32) {
-	s.snap = value
-	if p.SnapPoint != nil {
-		*p.SnapPoint = value
-	}
-	if p.OnSnapPointChange != nil {
-		p.OnSnapPointChange(value)
-	}
-	c.Invalidate()
-}
-
 func abs(v float32) float32 { return max(v, -v) }
 
 // Header builds the title and description block.
-func Header(c *ui.Context, title, description string) ui.Element {
-	tk := theme.TokensOf(c)
-	return ui.Column(c).Shrink(0).Gap(4).Padding(16, 16, 0, 16).Children(func() {
-		ui.Text(c, title).FontSize(16).FontWeight(500)
+func Header(title, description string) ui.Element {
+	return ui.Column().Style(style.NoShrink(true), style.Gap(4), style.Padding(16, 16, 0, 16)).Children(func() {
+		ui.Text(title).Style(style.FontSize(16), style.FontWeight(500))
 		if description != "" {
-			ui.Text(c, description).FontSize(14).TextColor(tk.MutedForeground)
+			ui.Text(description).Style(
+				style.FontSize(14),
+				style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+			)
 		}
 	})
 }
 
 // Footer keeps actions at the bottom, outside the body scroll area.
-func Footer(c *ui.Context, actions func()) ui.Element {
-	return ui.Column(c).Shrink(0).Gap(8).Padding(0, 16, 16, 16).Children(actions)
+func Footer(actions func()) ui.Element {
+	return ui.Column().Style(style.NoShrink(true), style.Gap(8), style.Padding(0, 16, 16, 16)).Children(actions)
 }

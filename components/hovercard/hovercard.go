@@ -6,7 +6,9 @@ package hovercard
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -47,146 +49,98 @@ type Props struct {
 	CloseDelay time.Duration
 }
 
-// shadcn's hover card fades in and out over 100 ms, a step small and clear.
-var fade = ui.ElementTransition{
-	Duration:     100 * time.Millisecond,
-	Ease:         ui.CubicBezier(0.4, 0, 0.2, 1),
-	Enter:        &ui.Motion{Y: -8, Opacity: 0, Scale: 0.95, Flip: true},
-	Exit:         &ui.Motion{Y: -8, Opacity: 0, Scale: 0.95, Flip: true},
-	ExitDuration: 100 * time.Millisecond,
-}
-
 const defaultCloseDelay = 300 * time.Millisecond
 
-// life is when the pointer left a card, which its close delay counts from,
-// and when the card closed, while its fade-out still plays.
-type life struct {
-	entered time.Time
-	left    time.Time
-	gone    time.Time
+var fade = &ui.Transition{
+	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
+	Opacity:   true,
 }
 
-// Card shows a panel over trigger while *open. It opens the card as the
-// pointer comes over the trigger, and closes it once the pointer has left both
-// the trigger and the panel for Props.CloseDelay: a card that goes on hover
-// alone, with no press needed.
-func Card(c *ui.Context, trigger ui.Element, open *bool, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
+// Card shows a panel over trigger while open is true. It opens the card as
+// the pointer comes over the trigger, and closes it once the pointer has left
+// both the trigger and the panel for Props.CloseDelay: a card that goes on
+// hover alone, with no press needed.
+func Card(trigger ui.Element, open *ui.Signal[bool], p Props, content func()) ui.Element {
+	tk := theme.TokensOf()
+	rtl := direction.RTL()
 	w := p.Width
 	if w == 0 {
 		w = 256
 	}
-	l := ui.Local(trigger, "hoverCardLife", func() life { return life{} })
-
-	var panel ui.Element
-	el := ui.PopoverBase(c, trigger, open, func(pan ui.Element) {
-		at, self := anchors(p.Side, p.Align, c.Direction())
-		pan.AttachTo(trigger, at, self).Margin(4)
-		pan.Width(w).Gap(10).Padding(10).Radius(tk.Radius).
-			Background(tk.Background).TextColor(tk.Foreground).FontSize(14).
-			Border(1, tk.Foreground.Alpha(0.1)).
-			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
-			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1)).
-			Transition(fade)
-		pan.Children(content)
-		panel = pan
-	})
-
-	// The pointer on the trigger or the panel keeps the card; off both, the
-	// close delay counts, so that crossing the gap between them does not close
-	// it. Hovered reports the pointer over the element or what it holds.
-	now := c.Now()
-	switch {
-	case trigger.Hovered() || panel.Hovered():
-		l.left, l.gone = time.Time{}, time.Time{}
-		if !*open {
-			if l.entered.IsZero() {
-				l.entered = now
-			}
-			if left := p.Delay - now.Sub(l.entered); left > 0 {
-				c.After(left)
+	side := p.Side
+	if side == SideInlineStart || side == SideInlineEnd {
+		if rtl {
+			if side == SideInlineStart {
+				side = SideRight
 			} else {
-				*open = true
-				l.entered = time.Time{}
-				c.Invalidate()
+				side = SideLeft
+			}
+		} else {
+			if side == SideInlineStart {
+				side = SideLeft
+			} else {
+				side = SideRight
 			}
 		}
-	case *open:
-		l.entered = time.Time{}
-		if l.left.IsZero() {
-			l.left = now
-		}
-		wait := p.CloseDelay
-		if wait == 0 {
-			wait = defaultCloseDelay
-		}
-		if left := wait - now.Sub(l.left); left > 0 {
-			// The card stays for the rest of the delay: ask for the frame that
-			// closes it when the delay is up.
-			c.After(left)
-		} else {
-			*open, l.left, l.gone = false, time.Time{}, now
-			// The copy that fades out paints while frames come, and this is the
-			// frame it appears in: ask for the next.
-			c.AnimationFrame()
-		}
-	case !l.gone.IsZero():
-		// The card is a copy on its way out, which paints while frames come.
-		if now.Before(l.gone.Add(fade.ExitDuration)) {
-			c.AnimationFrame()
-		} else {
-			l.gone = time.Time{}
-		}
-	default:
-		l.entered = time.Time{}
 	}
-	return el
-}
-
-func anchors(side Side, align Align, direction ui.Direction) (ui.Anchor, ui.Anchor) {
-	if side == SideInlineStart {
-		side = SideLeft
-		if direction == ui.RightToLeft {
-			side = SideRight
-		}
-	} else if side == SideInlineEnd {
-		side = SideRight
-		if direction == ui.RightToLeft {
-			side = SideLeft
-		}
-	}
+	var uiSide ui.Side
 	switch side {
 	case SideTop:
-		switch align {
-		case AlignStart:
-			return ui.AnchorTopStart, ui.AnchorBottomStart
-		case AlignEnd:
-			return ui.AnchorTopEnd, ui.AnchorBottomEnd
-		}
-		return ui.AnchorTop, ui.AnchorBottom
+		uiSide = ui.SideTop
 	case SideLeft:
-		switch align {
-		case AlignStart:
-			return ui.AnchorTopLeft, ui.AnchorTopRight
-		case AlignEnd:
-			return ui.AnchorBottomLeft, ui.AnchorBottomRight
-		}
-		return ui.AnchorLeft, ui.AnchorRight
+		uiSide = ui.SideLeft
 	case SideRight:
-		switch align {
-		case AlignStart:
-			return ui.AnchorTopRight, ui.AnchorTopLeft
-		case AlignEnd:
-			return ui.AnchorBottomRight, ui.AnchorBottomLeft
-		}
-		return ui.AnchorRight, ui.AnchorLeft
+		uiSide = ui.SideRight
 	default:
-		switch align {
-		case AlignStart:
-			return ui.AnchorBottomStart, ui.AnchorTopStart
-		case AlignEnd:
-			return ui.AnchorBottomEnd, ui.AnchorTopEnd
-		}
-		return ui.AnchorBottom, ui.AnchorTop
+		uiSide = ui.SideBottom
 	}
+	align := s.Center
+	switch p.Align {
+	case AlignStart:
+		align = s.Start
+	case AlignEnd:
+		align = s.End
+	}
+	delay := p.Delay
+	if delay <= 0 {
+		// Negative opens at once; zero in Props means immediate, as before.
+		delay = -1
+	}
+	closeDelay := p.CloseDelay
+	if closeDelay == 0 {
+		closeDelay = defaultCloseDelay
+	}
+	opts := ui.PreviewCardOptions{
+		Placement:  ui.Placement{Side: uiSide, Align: align, Offset: 4},
+		Delay:      delay,
+		CloseDelay: closeDelay,
+		Open:       open,
+	}
+	ui.PreviewCardBase(trigger, func(pan ui.Element) {
+		// The base hides hover-only panels from assistive technology; a hover
+		// card is readable content, named as a popup.
+		if rtl {
+			pan.Direction(ui.RightToLeft)
+		}
+		pan.AccessHidden(false)
+		pan.Role(ui.RolePopup)
+		pan.Style(
+			ui.Animate(fade), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)),
+			s.Width(w),
+			s.Gap(10),
+			s.Padding(10),
+			s.Radius(tk.Radius),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			s.FontSize(14),
+			s.BorderWidth(1),
+			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
+			s.Shadow(
+				s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: s.RGBA(0, 0, 0, 0.1)},
+			),
+		)
+		pan.Children(content)
+	}, opts)
+	return trigger
 }

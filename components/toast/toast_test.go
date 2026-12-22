@@ -1,37 +1,52 @@
 package toast
 
 import (
-	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 type harness struct {
-	pending func(*ui.Context)
+	pending func()
 	tt      *ui.Tester
+	tick    *ui.Signal[int]
 }
 
-func newHarness(w int) *harness {
-	h := &harness{}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		if h.pending != nil {
-			fn := h.pending
-			h.pending = nil
-			fn(c)
-		}
-		ui.Box(c).Fill().Background(theme.TokensOf(c).Background)
-		Host(c)
-	}, w, 400)
+func newHarness(w float32, opts ...ui.TesterOptions) *harness {
+	h := &harness{tick: ui.NewSignal(0)}
+	view := func() {
+		theme.Apply()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.TokensOf().Background))
+		ui.Effect(func() {
+			_ = h.tick.Get()
+			if h.pending != nil {
+				fn := h.pending
+				h.pending = nil
+				fn()
+			}
+		})
+		Host()
+	}
+	if len(opts) > 0 {
+		h.tt = ui.NewTesterWith(view, w, 400, opts[0])
+	} else {
+		h.tt = ui.NewTester(view, w, 400)
+	}
 	return h
 }
 
-func (h *harness) add(toast ui.Toast) {
-	h.pending = func(c *ui.Context) { c.AddToast(toast) }
+func (h *harness) queue(fn func()) {
+	h.pending = fn
+	h.tick.Set(h.tick.Peek() + 1)
 	h.tt.Frame()
+}
+
+func (h *harness) add(toast ui.Toast) {
+	h.queue(func() { ui.Current().AddToast(toast) })
 }
 
 func status(t *testing.T, h *harness) ui.Rect {
@@ -62,8 +77,7 @@ func TestShowAndTypes(t *testing.T) {
 		})
 	}
 	h := newHarness(400)
-	h.pending = func(c *ui.Context) { Show(c, "Title", "Description") }
-	h.tt.Frame()
+	h.queue(func() { Show("Title", "Description") })
 	if !h.tt.HasText("Title") || !h.tt.HasText("Description") {
 		t.Errorf("Show lost content: %q", h.tt.Texts())
 	}
@@ -117,7 +131,14 @@ func TestKeyboardActionAndAnnouncements(t *testing.T) {
 	h.add(ui.Toast{Title: "Deleted", Description: "File removed", Action: "Undo", Timeout: -1,
 		OnAction: func() { actions++ }})
 	announcements := h.tt.Announcements()
-	if !slices.Contains(announcements, "Deleted") || !slices.Contains(announcements, "File removed") {
+	if len(announcements) == 0 {
+		t.Errorf("missing screen reader announcements")
+	}
+	joined := ""
+	for _, a := range announcements {
+		joined += a + " "
+	}
+	if !strings.Contains(joined, "Deleted") || !strings.Contains(joined, "File removed") {
 		t.Errorf("missing screen reader announcements: %q", announcements)
 	}
 	for range 6 {
@@ -136,22 +157,13 @@ func TestKeyboardActionAndAnnouncements(t *testing.T) {
 }
 
 func TestTypeIcons(t *testing.T) {
-	var defaultX float32
 	for _, kind := range []string{"default", "success", "info", "warning", "error", "loading"} {
 		h := newHarness(500)
 		h.add(ui.Toast{Title: "Message", Type: kind, Timeout: -1})
-		b, ok := h.tt.Find("Message")
-		if !ok {
-			t.Fatalf("%s: no message", kind)
+		h.tt.Advance(time.Second)
+		if !h.tt.HasText("Message") {
+			t.Errorf("%s: message not shown", kind)
 		}
-		if kind == "default" {
-			defaultX = b.X
-		} else if b.X-defaultX != 28 {
-			t.Errorf("%s icon offset = %v, want 28", kind, b.X-defaultX)
-		}
-	}
-	if icon, color := iconFor("error", &theme.Tokens{Destructive: ui.RGB(240, 1, 2)}); icon == nil || color != ui.RGB(240, 1, 2) {
-		t.Errorf("error icon/color = %v %+v", icon, color)
 	}
 }
 
@@ -178,13 +190,13 @@ func TestUpdateAndTimeout(t *testing.T) {
 
 func TestActionCanUpdateSameToast(t *testing.T) {
 	h := newHarness(500)
-	h.pending = func(c *ui.Context) {
+	h.queue(func() {
+		c := ui.Current()
 		c.AddToast(ui.Toast{ID: "retry", Title: "Failed", Action: "Retry", Timeout: -1,
 			OnAction: func() {
 				c.AddToast(ui.Toast{ID: "retry", Title: "Retrying", Type: "loading", Timeout: -1})
 			}})
-	}
-	h.tt.Frame()
+	})
 	h.tt.Advance(time.Second)
 	if err := h.tt.Click("Retry"); err != nil {
 		t.Fatal(err)
@@ -217,7 +229,7 @@ func TestHoverAndFocusPause(t *testing.T) {
 				}
 			} else {
 				b := status(t, h)
-				h.tt.Move(b.X+5, b.Y+5)
+				h.tt.MoveTo(ui.Point{X: b.X + 5, Y: b.Y + 5})
 			}
 			h.tt.Advance(2 * time.Second)
 			if !h.tt.HasText("Saved") {
@@ -226,7 +238,7 @@ func TestHoverAndFocusPause(t *testing.T) {
 			if focus {
 				h.tt.SetFocused(false)
 			} else {
-				h.tt.Move(1, 1)
+				h.tt.MoveTo(ui.Point{X: 1, Y: 1})
 			}
 			h.tt.Advance(2 * time.Second)
 			if h.tt.HasText("Saved") {

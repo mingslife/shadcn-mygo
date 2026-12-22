@@ -1,13 +1,13 @@
 // Package button is the shadcn/ui Button for MyGo: six variants and eight
-// sizes over the neutral theme, in immediate mode. State lives behind the
-// caller's variables; events are per-frame queries on the returned element:
+// sizes over the neutral theme.
 //
-//	if button.Button(c, "Save", button.ButtonProps{}).Clicked() { save() }
+//	button.Button("Save", button.ButtonProps{}).OnClick(func() { save() })
 package button
 
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/addonmark"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
@@ -68,17 +68,17 @@ type ButtonProps struct {
 	Href string
 }
 
-// Button draws a shadcn button with label and reports events on the returned
-// element: Clicked, Hovered, Pressed, Focused.
-func Button(c *ui.Context, label string, p ButtonProps) ui.Element {
-	return StyleButton(c, ui.ButtonBase(c), label, p)
+// Button draws a shadcn button with label. Set what it does with OnClick.
+func Button(label string, p ButtonProps) ui.Element {
+	return StyleButton(ui.ButtonBase(), label, p)
 }
 
 // StyleButton gives b, a button of any kind such as a menu trigger
 // (ui.MenuBase), the look of Button with label — the asChild escape hatch.
-func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.Element {
+func StyleButton(b ui.Element, label string, p ButtonProps) ui.Element {
+	c := ui.Current()
 	addonmark.Button()
-	tk := theme.TokensOf(c)
+	tk := theme.TokensOf()
 	m := metricsOf(p.Size)
 	start := (p.Icon != nil && !p.IconEnd) || (p.Spinner && !p.SpinnerEnd)
 	end := (p.Icon != nil && p.IconEnd) || (p.Spinner && p.SpinnerEnd)
@@ -90,69 +90,88 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
 		pr = m.iconPadding
 	}
 
-	b.Height(m.height).Padding(0, pr, 0, pl).Gap(m.gap).Radius(tk.Radius - 2).
-		FontSize(m.fontSize).FontWeight(500).
-		Cursor(ui.CursorPointer).FocusRing(false).Transition(transition)
+	restBg := theme.Adaptive(func(t *theme.Tokens) style.Color { bg, _, _ := colors(t, p.Variant, rest); return bg })
+	restBorder := theme.Adaptive(func(t *theme.Tokens) style.Color { _, border, _ := colors(t, p.Variant, rest); return border })
+	fg := theme.Adaptive(func(t *theme.Tokens) style.Color { _, _, fg := colors(t, p.Variant, rest); return fg })
+	hoverBg := theme.Adaptive(func(t *theme.Tokens) style.Color { bg, _, _ := colors(t, p.Variant, hover); return bg })
+
+	attrs := []style.Attr{
+		style.Height(m.height),
+		style.Padding(0, pr, 0, pl),
+		style.Gap(m.gap),
+		style.Radius(tk.Radius - 2),
+		style.FontSize(m.fontSize),
+		style.FontWeight(500),
+		style.Cursor(style.CursorPointer),
+		style.Background(restBg),
+		style.TextColor(fg),
+		ui.Animate(transition),
+	}
 	if m.square > 0 {
 		// Center the lone icon: ButtonBase does this itself, but StyleButton
 		// also dresses plain rows (a collapsible/menu trigger), which start
 		// left-aligned.
-		b.Width(m.square).Padding(0).Center()
+		attrs = append(attrs, style.Width(m.square), style.Padding(0), style.Align(style.Center), style.Justify(style.Center))
 	}
+	if p.Variant == Outline {
+		attrs = append(attrs, style.BorderWidth(1), style.BorderColor(restBorder))
+	}
+	if p.Disabled {
+		// Disabled already dims by half on its own; turn that off and fade the
+		// button as one group, as CSS disabled:opacity-50 does.
+		b.Disabled(true).DimDisabled(false)
+		attrs = append(attrs, style.Opacity(0.5))
+	} else {
+		attrs = append(attrs,
+			style.Hover(style.Background(hoverBg)),
+			style.Pressed(style.Background(hoverBg), style.Translate(0, 1)),
+		)
+		ring := theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if p.Variant == Destructive {
+				if t.Dark {
+					return t.Destructive.Alpha(0.4)
+				}
+				return t.Destructive.Alpha(0.2)
+			}
+			return t.Ring.Alpha(0.5)
+		})
+		focusAttrs := []style.Attr{style.Shadow(style.BoxShadow{Spread: 3, Color: ring})}
+		if p.Variant == Outline {
+			focusAttrs = append(focusAttrs, style.BorderWidth(1), style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring })))
+		}
+		attrs = append(attrs, style.FocusVisible(focusAttrs...))
+	}
+	b.FocusRing(false).Style(attrs...)
 	if p.Title != "" {
 		b.Label(p.Title)
 	}
+	if p.Href != "" && !p.Disabled {
+		b.OnClick(func() {
+			c.OpenURL(p.Href)
+		})
+	}
 
-	state := stateOf(b)
-	if p.Disabled {
-		state = rest
-		// Disabled already dims by half on its own; turn that off and fade
-		// the button as one group, as CSS disabled:opacity-50 does.
-		b.Disabled(true).DimDisabled(false).Opacity(0.5)
-	}
-	bg, border, fg := colors(tk, p.Variant, state)
-	b.Background(bg).TextColor(fg)
-	if p.Variant == Outline {
-		b.Border(1, border)
-	}
-	if b.Pressed() && !p.Disabled {
-		b.Translate(0, 1) // active:translate-y-px
-	}
-	if p.Href != "" && b.Clicked() {
-		c.OpenURL(p.Href)
-	}
-	if b.FocusVisible() && !p.Disabled {
-		// Keyboard focus only, as CSS :focus-visible: a mouse click focuses
-		// the button too, but must not ring it.
-		ring := tk.Ring.Alpha(0.5)
-		if p.Variant == Destructive {
-			ring = tk.Destructive.Alpha(0.2)
-			if tk.Dark {
-				ring = tk.Destructive.Alpha(0.4)
-			}
-		}
-		b.Shadow(0, 0, 0, 3, ring)
-		if p.Variant == Outline {
-			b.Border(1, tk.Ring)
-		}
+	var hovered *ui.Signal[bool]
+	if p.Variant == Link && !p.Disabled {
+		hovered = ui.NewSignal(false)
+		b.OnHover(hovered.Set)
 	}
 
 	slot := func(atEnd bool) {
 		if p.Spinner && p.SpinnerEnd == atEnd {
-			sp := spinner.Spinner(c)
-			sp.FontSize(m.glyph).TextColor(fg)
+			spinner.Spinner().Style(style.FontSize(m.glyph), style.TextColor(fg))
 		} else if p.Icon != nil && p.IconEnd == atEnd {
-			ui.Icon(c, p.Icon).FontSize(m.glyph).TextColor(fg)
+			ui.Icon(p.Icon).Style(style.FontSize(m.glyph), style.TextColor(fg))
 		}
 	}
 	b.Children(func() {
 		slot(false)
 		if label != "" {
-			t := ui.Text(c, label).SingleLine()
+			t := ui.Text(label).Style(style.SingleLine(true))
 			if p.Variant == Link {
-				t.UnderlineOffset(4)
-				if state != rest {
-					t.Underline()
+				t.Style(style.UnderlineOffset(4))
+				if hovered != nil {
+					t.Style(style.Underline(hovered))
 				}
 			}
 		}
@@ -161,10 +180,9 @@ func StyleButton(c *ui.Context, b ui.Element, label string, p ButtonProps) ui.El
 	return b
 }
 
-var transition = ui.ElementTransition{
-	Duration: 150 * time.Millisecond,
-	Ease:     ui.CubicBezier(0.4, 0, 0.2, 1),
-	Colors:   true,
+var transition = &ui.Transition{
+	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)},
+	Colors:    true,
 }
 
 type metrics struct {
@@ -202,14 +220,7 @@ const (
 	hover       // shadcn has no separate pressed color; press keeps the hover look
 )
 
-func stateOf(e ui.Element) state {
-	if e.Hovered() || e.Pressed() {
-		return hover
-	}
-	return rest
-}
-
-func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg ui.Color) {
+func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg style.Color) {
 	page := tk.Background
 	switch v {
 	case Destructive:
@@ -221,7 +232,7 @@ func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg ui.Color) {
 		if s == hover {
 			a += 0.1
 		}
-		return theme.Over(page, tk.Destructive.Alpha(a)), ui.Transparent, tk.Destructive
+		return theme.Over(page, tk.Destructive.Alpha(a)), style.Transparent, tk.Destructive
 	case Outline:
 		bg, border, fg = page, tk.Border, tk.Foreground
 		if tk.Dark {
@@ -239,23 +250,23 @@ func colors(tk *theme.Tokens, v Variant, s state) (bg, border, fg ui.Color) {
 		if s == hover {
 			bg = tk.Secondary.MixOklab(tk.Foreground, 0.05)
 		}
-		return bg, ui.Transparent, tk.SecondaryForeground
+		return bg, style.Transparent, tk.SecondaryForeground
 	case Ghost:
 		if s == hover {
 			bg = tk.Muted
 			if tk.Dark {
 				bg = tk.Muted.Alpha(0.5)
 			}
-			return bg, ui.Transparent, tk.Foreground
+			return bg, style.Transparent, tk.Foreground
 		}
-		return ui.Transparent, ui.Transparent, tk.Foreground
+		return style.Transparent, style.Transparent, tk.Foreground
 	case Link:
-		return ui.Transparent, ui.Transparent, tk.Primary
+		return style.Transparent, style.Transparent, tk.Primary
 	default:
 		bg = tk.Primary
 		if s == hover {
 			bg = theme.Over(page, tk.Primary.Alpha(0.8))
 		}
-		return bg, ui.Transparent, tk.PrimaryForeground
+		return bg, style.Transparent, tk.PrimaryForeground
 	}
 }

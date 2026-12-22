@@ -3,6 +3,7 @@ package message
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -11,17 +12,17 @@ import (
 func TestAvatarSide(t *testing.T) {
 	for _, a := range []Align{Start, End} {
 		a := a
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				Group(c, func() {
-					Message(c, a,
-						func() { Avatar(c, "PD") },
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				Group(func() {
+					Message(a,
+						func() { Avatar("PD") },
 						func() {
-							Content(c, a, func() {
-								Header(c, "Pedro")
-								ui.Text(c, "Hi!").FontSize(14)
-								Footer(c, "Seen")
+							Content(a, func() {
+								Header("Pedro")
+								ui.Text("Hi!").Style(s.FontSize(14))
+								Footer("Seen")
 							})
 						})
 				})
