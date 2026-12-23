@@ -75,3 +75,33 @@ func TestSingleOpensOneAtATime(t *testing.T) {
 		t.Error("clicking the open trigger did not close it")
 	}
 }
+
+func TestDisabledItemStaysClosed(t *testing.T) {
+	first, locked, last := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			Accordion([]Item{
+				{Title: "Available", Open: first},
+				{Title: "Locked", Open: locked, Disabled: true},
+				{Title: "Also available", Open: last},
+			}, func(i int) {
+				ui.Text("Section")
+			})
+		})
+	}, 480, 400)
+	if err := tt.Click("Locked"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	if locked.Get() {
+		t.Error("clicking a disabled trigger opened it")
+	}
+	if err := tt.Click("Also available"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	if !last.Get() {
+		t.Error("clicking a working trigger did not open it")
+	}
+}

@@ -14,6 +14,9 @@ import (
 type Item struct {
 	Title string
 	Open  *ui.Signal[bool]
+	// Disabled prevents the section from opening: its trigger takes no
+	// input or focus, reads as disabled and dims as shadcn's disabled item.
+	Disabled bool
 }
 
 var chevron = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`))
@@ -68,6 +71,9 @@ func item(tk *theme.Tokens, it Item, i int, content func(i int), single bool, it
 		})
 	}
 	parts := ui.CollapsibleBase(it.Open)
+	if it.Disabled {
+		parts.Trigger.Disabled(true)
+	}
 	// The trigger is shadcn's py-2.5, text-sm font-medium, underlined on hover.
 	parts.Trigger.Style(
 		s.Padding(10, 0, 10, 0),
@@ -78,10 +84,12 @@ func item(tk *theme.Tokens, it Item, i int, content func(i int), single bool, it
 	parts.Trigger.Children(func() {
 		row := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Width(s.Fill))
 		row.Children(func() {
-			ui.Text(it.Title).Style(
+			text := ui.Text(it.Title).Style(
 				s.SingleLine(true), s.Grow(1), s.FontSize(14), s.FontWeight(500),
-				s.TextColor(tk.Foreground), s.GroupHover(s.Underline(true)),
-			)
+				s.TextColor(tk.Foreground))
+			if !it.Disabled {
+				text.Style(s.GroupHover(s.Underline(true)))
+			}
 			rotate := ui.AnimateTo(func() float32 {
 				if it.Open.Get() {
 					return 180
