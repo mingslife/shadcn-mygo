@@ -334,7 +334,7 @@ func Content(code string, p ContentProps) ui.Element {
 		s.TrackScroll(state)
 		s.Children(build)
 		s.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			surface := surfaceOf(theme.TokensOf(), bp)
+			surface := theme.Adaptive(func(t *theme.Tokens) style.Color { return surfaceOf(t, bp) })
 			at := func(v float32) float32 { return max(0, min(1, v)) }
 			fs := at(state.X() / 96)
 			fe := at((state.MaxX() - state.X()) / 96)

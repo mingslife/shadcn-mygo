@@ -29,10 +29,13 @@ func KbdWith(label string, p Props) ui.Element {
 	if p.InTooltip {
 		// On the tooltip's surface the cap is a faint wash of the page
 		// background with the background color as its text.
-		bg, fg = tk.Background.Alpha(0.2), tk.Background
-		if tk.Dark {
-			bg = tk.Background.Alpha(0.1)
-		}
+		fg = tk.Background
+		bg = theme.Adaptive(func(t *theme.Tokens) s.Color {
+			if t.Dark {
+				return t.Background.Alpha(0.1)
+			}
+			return t.Background.Alpha(0.2)
+		})
 	}
 	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Height(20), s.MinWidth(20), s.Padding(0, 4, 0, 4), s.Radius(tk.Radius-4), s.Background(bg), s.NoShrink(true))
 	e.Children(func() {

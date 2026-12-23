@@ -16,8 +16,8 @@ const (
 )
 
 type Props struct {
-	// Variant picks the colors: Destructive tints border and text with the
-	// destructive color.
+	// Variant picks the colors: Destructive paints the text and icon with the
+	// destructive color, the card surface and its border stay as the default.
 	Variant Variant
 	// Icon draws a leading 16px SVG at the title's line, as shadcn's
 	// translate-y-0.5.
@@ -32,10 +32,20 @@ func Alert(title, description string, p Props) ui.Element {
 	tk := theme.TokensOf()
 	fg, border := tk.Foreground, tk.Border
 	if p.Variant == Destructive {
+		// As shadcn's destructive variant: the text and icon turn colors, the
+		// card surface and its border stay as the default.
 		fg = tk.Destructive
-		border = tk.Destructive.Alpha(0.5)
 	}
-	e := ui.Row().Style(s.Gap(8), s.Padding(12, 16), s.Radius(tk.Radius), s.BorderWidth(1), s.BorderColor(border), s.Background(tk.Background), s.TextColor(fg), s.NoShrink(true))
+	// py-2 px-2.5, or pr-18 with an action so the text clears it.
+	pad := []s.Attr{s.Padding(8, 10)}
+	if p.Action != nil {
+		pad = []s.Attr{s.PaddingY(8), s.PaddingStart(10), s.PaddingEnd(72)}
+	}
+	attrs := append([]s.Attr{
+		s.Gap(8), s.Radius(tk.Radius), s.BorderWidth(1), s.BorderColor(border),
+		s.Background(tk.Card), s.TextColor(fg), s.NoShrink(true),
+	}, pad...)
+	e := ui.Row().Style(attrs...)
 	e.Children(func() {
 		if p.Icon != nil {
 			// At the top with the title, not centered on the whole callout.
@@ -44,25 +54,20 @@ func Alert(title, description string, p Props) ui.Element {
 			ui.Icon(p.Icon).Style(s.FontSize(16), s.AlignSelf(s.Start), s.Padding(2, 0, 0, 0))
 		}
 		text := ui.Column().Style(s.Gap(2), s.Grow(1))
-		if p.Action != nil {
-			// The action sits at top right as AlertAction; keep the text's
-			// trailing edge clear of it (shadcn's pr-18).
-			text.Style(s.Padding(0, 62, 0, 0))
-		}
 		text.Children(func() {
 			if title != "" {
-				ui.Text(title).Style(s.FontSize(14), s.FontWeight(500))
+				ui.Text(title).Style(s.FontSize(14), s.FontWeight(500), s.FixedLineHeight(20))
 			}
 			if description != "" {
 				desc := tk.MutedForeground
 				if p.Variant == Destructive {
 					desc = tk.Destructive.Alpha(0.9)
 				}
-				ui.Text(description).Style(s.FontSize(14), s.TextColor(desc))
+				ui.Text(description).Style(s.FontSize(14), s.FixedLineHeight(20), s.TextColor(desc))
 			}
 		})
 		if p.Action != nil {
-			ui.Row().Style(s.Position(s.Absolute), s.Top(8), s.Right(8)).Children(p.Action)
+			ui.Row().Style(s.Position(s.Absolute), s.Top(8), s.InsetEnd(8)).Children(p.Action)
 		}
 	})
 	return e
