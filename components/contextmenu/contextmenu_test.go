@@ -163,8 +163,8 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 		t.Fatalf("shifted menu runs off the top of the window: top=%v", first.Y)
 	}
 
-	// Neither side alone holds the menu, but the window does: it shifts
-	// up to use the room both above and below, whole, without scrolling.
+	// Neither side alone holds the menu: the panel caps to the roomier side
+	// and scrolls inside, rather than spilling rows past its border.
 	open = ui.NewSignal(false)
 	tt = ui.NewTester(func() {
 		theme.Apply()
@@ -178,21 +178,18 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 	tt.RightClickAt(ui.Point{X: 200, Y: 200})
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
-	// The shift reads the laid height once the entrance settles.
 	tt.Advance(300 * time.Millisecond)
-	last, ok = tt.Find("Delete")
-	if !ok || last.Y+last.H > 392 {
-		t.Fatalf("menu did not shift into the window: last=%v ok=%v window=400", last, ok)
+	pop, ok := tt.AccessByRole(ui.RolePopup, "")
+	panel := pop.Bounds
+	if !ok || panel.H > 192 || panel.Y < 8 || panel.Y+panel.H > 392 {
+		t.Fatalf("capped panel %v, want it within the roomier side of the window", panel)
 	}
 	first, _ = tt.Find("New File")
-	if first.Y < 8 {
-		t.Fatalf("shifted menu runs off the top: top=%v", first.Y)
+	if first.Y < panel.Y {
+		t.Fatalf("menu content starts above its panel: %v in %v", first, panel)
 	}
-	// The wheel must not scroll it: everything already shows.
-	tt.MoveTo(ui.Point{X: 220, Y: 250})
-	tt.Frame()
 	before := tt.Image()
-	tt.Scroll(ui.Point{X: 220, Y: 250}, 0, 200)
+	tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 200)
 	tt.Advance(500 * time.Millisecond)
 	after := tt.Image()
 	changed := 0
@@ -206,8 +203,8 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 			}
 		}
 	}
-	if changed > 0 {
-		t.Fatal("menu scrolled though the window holds it whole")
+	if changed == 0 {
+		t.Fatal("capped menu did not scroll inside its panel")
 	}
 
 	// Twenty items in a short window: capped, and the wheel scrolls it.
@@ -225,10 +222,15 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
 	tt.Frame()
+	pop, ok = tt.AccessByRole(ui.RolePopup, "")
+	panel = pop.Bounds
+	if !ok || panel.Y < 8 || panel.Y+panel.H > 192 {
+		t.Fatalf("capped panel %v, want it inside the window", panel)
+	}
 	// Find reports layout positions, so the cap is proven by the panel
 	// scrolling at all: a panel free to grow would never scroll.
 	before = tt.Image()
-	tt.Scroll(ui.Point{X: 120, Y: 100}, 0, 200)
+	tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 200)
 	tt.Advance(500 * time.Millisecond)
 	after = tt.Image()
 	changed = 0

@@ -74,6 +74,18 @@ func Area(target ui.Element, open *ui.Signal[bool], p Props, content func()) {
 
 	winSize := c.Size()
 	scroll := ui.NewScrollState()
+	// room is the space the placement gives the panel: the layer flips to the
+	// side with more room (8 DIPs clear of the window's edge), so cap the list
+	// to that side and let it scroll inside the panel instead of overflowing.
+	room := func() float32 {
+		win, pt := winSize.Get(), spot.Get()
+		switch p.Side {
+		case SideLeft, SideRight:
+			return win.Height - 16
+		default:
+			return max(win.Height-8-(pt.Y+1), pt.Y-8)
+		}
+	}
 	ui.PopoverBase(anchor, open, func(panel ui.Element) {
 		if rtl {
 			panel.Direction(ui.RightToLeft)
@@ -100,11 +112,11 @@ func Area(target ui.Element, open *ui.Signal[bool], p Props, content func()) {
 		}
 		panel.Style(attrs...).Children(func() {
 			ui.ScrollView().Style(
-				s.MaxHeight(func() s.Length { return s.Px(max(96, winSize.Get().Height-26)) }),
+				s.MaxHeight(func() s.Length { return s.Px(max(24, room()-8)) }),
 				s.Width(s.Fill),
 				s.NoShrink(true),
 			).Scrollbars(false).TrackScroll(scroll).Children(func() {
-				ui.Column().Style(s.Gap(2), s.Width(s.Fill)).Children(content)
+				ui.Column().Style(s.Width(s.Fill)).Children(content)
 			})
 		})
 	}, p.Side.placement())
@@ -120,10 +132,15 @@ func RadioItem[V ui.BoolValue](label string, selected V) ui.Element {
 	return dropdownmenu.RadioItem(label, selected, dropdownmenu.ItemProps{})
 }
 
+// SubMenu draws a row that opens a nested menu beside it, as shadcn's
+// ContextMenuSub: the panel is at least 128 wide (min-w-32).
+func SubMenu(label string, open *ui.Signal[bool], content func()) ui.Element {
+	return dropdownmenu.SubMenuWith(label, open, dropdownmenu.SubMenuProps{MinWidth: 128}, content)
+}
+
 // Re-export the item builders so a page imports one package.
 var (
 	Item      = dropdownmenu.Item
-	SubMenu   = dropdownmenu.SubMenu
 	Separator = dropdownmenu.Separator
 	Label     = dropdownmenu.Label
 )

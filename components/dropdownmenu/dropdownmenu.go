@@ -80,14 +80,17 @@ func Menu(trigger ui.Element, open *ui.Signal[bool], p Props, content func()) {
 		}
 		panel.Role(ui.RoleMenu).Style(attrs...)
 		panel.Children(func() {
+			// The layer flips to the side with more room (4 DIPs clear of the
+			// window's edge, 4 DIPs off the trigger); cap the list to that room
+			// less the panel's p-1 and 1px border, so it scrolls inside.
+			room := func() float32 {
+				h := winSize.Get().Height
+				r := trigger.Bounds()
+				return max(h-4-(r.Y+r.H+4), r.Y-4-4)
+			}
 			ui.ScrollView().Style(
 				s.Width(s.Fill),
-				s.MaxHeight(func() s.Length {
-					h := winSize.Get().Height
-					r := trigger.Bounds()
-					room := max(r.Y, h-r.Y-r.H)
-					return s.Px(max(24, room-14))
-				}),
+				s.MaxHeight(func() s.Length { return s.Px(max(24, room()-10)) }),
 			).Scrollbars(false).Children(content)
 		})
 	}, place)
@@ -171,9 +174,9 @@ func item[V ui.BoolValue](label string, p ItemProps, role ui.AccessRole, checked
 	} else if p.Destructive {
 		attrs = append(attrs, s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
 			if t.Dark {
-				return theme.Over(t.Background, t.Destructive.Alpha(0.2))
+				return theme.Over(t.Popover, t.Destructive.Alpha(0.2))
 			}
-			return theme.Over(t.Background, t.Destructive.Alpha(0.1))
+			return theme.Over(t.Popover, t.Destructive.Alpha(0.1))
 		}))))
 	} else {
 		attrs = append(attrs, s.Hover(s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Accent }))))
@@ -222,10 +225,10 @@ func item[V ui.BoolValue](label string, p ItemProps, role ui.AccessRole, checked
 		}
 		ui.Text(label).Style(s.SingleLine(true), s.Grow(1), s.FontSize(14), s.FixedLineHeight(20), s.TextColor(fg))
 		if p.Shortcut != "" {
-			ui.Text(p.Shortcut).Style(s.SingleLine(true), s.FontSize(12), s.FixedLineHeight(16), s.TextColor(shortcutFG))
+			ui.Text(p.Shortcut).Style(s.SingleLine(true), s.FontSize(12), s.FixedLineHeight(16), s.LetterSpacing(1.2), s.TextColor(shortcutFG))
 		}
 		if choice && !leadingChoice {
-			box := ui.Box().Style(s.Width(18), s.Height(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
+			box := ui.Box().Style(s.Width(16), s.Height(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
 			box.Children(func() {
 				ui.Show(isChecked, func() {
 					ui.Icon(check).Style(s.FontSize(16), s.TextColor(fg))
@@ -259,6 +262,8 @@ type SubMenuProps struct {
 	Icon *ui.SVG
 	// ChildOpen keeps this panel visible while an attached descendant is open.
 	ChildOpen *ui.Signal[bool]
+	// MinWidth sets the panel's minimum width; 0 uses 96 (min-w-24).
+	MinWidth float32
 }
 
 // SubMenu draws the row that opens content in a panel to its right, while
@@ -347,7 +352,7 @@ func SubMenuWith(label string, open *ui.Signal[bool], p SubMenuProps, content fu
 		if p.Icon != nil {
 			ui.Icon(p.Icon).Style(s.FontSize(16), s.TextColor(fg))
 		}
-		ui.Text(label).Style(s.SingleLine(true), s.Grow(1), s.FontSize(14), s.TextColor(fg))
+		ui.Text(label).Style(s.SingleLine(true), s.Grow(1), s.FontSize(14), s.FixedLineHeight(20), s.TextColor(fg))
 		chevAttrs := []s.Attr{s.FontSize(16), s.TextColor(fg)}
 		if rtl {
 			chevAttrs = append(chevAttrs, s.Rotate(180))
@@ -363,8 +368,12 @@ func SubMenuWith(label string, open *ui.Signal[bool], p SubMenuProps, content fu
 		if rtl {
 			panel.Direction(ui.RightToLeft)
 		}
+		minW := p.MinWidth
+		if minW == 0 {
+			minW = 96
+		}
 		panel.Role(ui.RoleMenu).Style(
-			s.MinWidth(96),
+			s.MinWidth(minW),
 			s.Padding(4),
 			s.Radius(tk.Radius),
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
@@ -411,6 +420,7 @@ func Label(text string) ui.Element {
 		ui.Text(text).Style(
 			s.SingleLine(true),
 			s.FontSize(12),
+			s.FixedLineHeight(16),
 			s.FontWeight(500),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
 		)
