@@ -121,8 +121,16 @@ func Bubble(p Props, text string) ui.Element {
 			s.BorderWidth(1), s.BorderColor(s.Transparent),
 		}
 		if interactive {
-			boxAttrs = append(boxAttrs, s.Cursor(s.CursorPointer))
-			box.Label(text)
+			boxAttrs = append(boxAttrs, s.Cursor(s.CursorPointer),
+				// [button,a]:focus-visible:border-ring ring-3 ring-ring/30
+				s.FocusVisible(
+					s.BorderColor(tk.Ring),
+					s.Shadow(s.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.3) })}),
+				),
+			)
+			if text != "" {
+				box.Label(text)
+			}
 		}
 		fg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
 		switch p.Variant {
@@ -211,6 +219,9 @@ func Bubble(p Props, text string) ui.Element {
 			boxAttrs = append(boxAttrs, s.AlignSelf(s.End))
 		}
 		box.Style(boxAttrs...)
+		if interactive {
+			box.FocusRing(false)
+		}
 		box.Children(func() {
 			if p.Content != nil {
 				p.Content()
@@ -231,16 +242,25 @@ func Bubble(p Props, text string) ui.Element {
 			})
 		}
 		if p.Reactions != "" || p.ReactionsContent != nil {
-			// The chip overlaps the edge: ring-3 card around a muted pill,
-			// shifted three quarters of its height past the side.
+			// cn-bubble-reactions: a muted pill with a 3 DIP card-colored
+			// ring (a spread shadow, so it takes no layout), px-1.5 py-0.5
+			// gap-1, p-0 when it holds buttons; anchored inside the edge
+			// and shifted three quarters of its height past the side.
 			chipAttrs := []s.Attr{
-				s.Radius(999), s.Background(tk.Card), s.Padding(3),
-				s.Position(s.Absolute), s.ZIndex(1), s.NoShrink(true),
+				s.Radius(999), s.Background(tk.Muted), s.TextColor(tk.Foreground),
+				s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.FontSize(14),
+				s.Position(s.Absolute), s.ZIndex(10), s.NoShrink(true),
+				s.Shadow(s.BoxShadow{Spread: 3, Color: tk.Card}),
+			}
+			if p.ReactionsContent != nil {
+				chipAttrs = append(chipAttrs, s.Padding(0))
+			} else {
+				chipAttrs = append(chipAttrs, s.Padding(2, 6))
 			}
 			if p.ReactionsAlign == ReactionsStart {
-				chipAttrs = append(chipAttrs, s.Left(12))
+				chipAttrs = append(chipAttrs, s.InsetStart(12))
 			} else {
-				chipAttrs = append(chipAttrs, s.Right(12))
+				chipAttrs = append(chipAttrs, s.InsetEnd(12))
 			}
 			if p.ReactionsSide == Top {
 				chipAttrs = append(chipAttrs, s.Top(0), s.TranslatePercent(0, -75))
@@ -249,18 +269,11 @@ func Bubble(p Props, text string) ui.Element {
 			}
 			chip := ui.Row().Style(chipAttrs...)
 			chip.Children(func() {
-				innerAttrs := []s.Attr{s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Radius(999), s.Background(tk.Muted), s.Padding(2, 6)}
 				if p.ReactionsContent != nil {
-					innerAttrs = append(innerAttrs, s.Padding(0))
+					p.ReactionsContent()
+				} else {
+					ui.Text(p.Reactions).Style(s.SingleLine(true), s.FontSize(14), s.FixedLineHeight(20), s.TextColor(tk.Foreground))
 				}
-				inner := ui.Row().Style(innerAttrs...)
-				inner.Children(func() {
-					if p.ReactionsContent != nil {
-						p.ReactionsContent()
-					} else {
-						ui.Text(p.Reactions).Style(s.SingleLine(true), s.FontSize(14), s.TextColor(tk.Foreground))
-					}
-				})
 			})
 		}
 	})

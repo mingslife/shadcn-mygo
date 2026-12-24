@@ -78,20 +78,25 @@ func Area(target ui.Element, open *ui.Signal[bool], p Props, content func()) {
 		if rtl {
 			panel.Direction(ui.RightToLeft)
 		}
+		// cn-context-menu-content: min-w-36 (144), rounded-lg, p-1, ring-1
+		// foreground/10 and shadow-md (the ring is a spread shadow, so it takes
+		// no layout).
 		attrs := []s.Attr{
 			s.Padding(4),
 			s.Radius(tk.Radius),
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 			s.FontSize(14),
-			s.BorderWidth(1),
-			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
-			s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
+			s.Shadow(
+				s.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -1, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 2, Blur: 4, Spread: -2, Color: s.RGBA(0, 0, 0, 0.1)},
+			),
 		}
 		if p.Width > 0 {
 			attrs = append(attrs, s.Width(p.Width))
 		} else {
-			attrs = append(attrs, s.MinWidth(128))
+			attrs = append(attrs, s.MinWidth(144))
 		}
 		panel.Style(attrs...).Children(func() {
 			ui.ScrollView().Style(

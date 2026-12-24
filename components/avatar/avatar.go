@@ -6,6 +6,7 @@ package avatar
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -90,8 +91,13 @@ func Avatar(p Props) ui.Element {
 			if fill == (style.Color{}) {
 				fill = tk.Primary
 			}
-			// The ring-2 background halo, drawn outside the dot.
-			ui.Box().Style(style.Width(b+4), style.Height(b+4), style.Radius(999), style.Background(tk.Background), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(-2), style.Bottom(-2)).Children(func() {
+			// The ring-2 background halo, drawn outside the dot. In RTL
+			// the badge sits at the bottom left, as ui-rtl's right-0 flip.
+			badgeEdge := style.Right(-2)
+			if direction.RTL() {
+				badgeEdge = style.Left(-2)
+			}
+			ui.Box().Style(style.Width(b+4), style.Height(b+4), style.Radius(999), style.Background(tk.Background), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), badgeEdge, style.Bottom(-2)).Children(func() {
 				ui.Box().Style(style.Width(b), style.Height(b), style.Radius(999), style.Background(fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					if p.BadgeIcon != nil && p.Size != Small {
 						ui.Icon(p.BadgeIcon).Style(style.FontSize(8), style.TextColor(tk.PrimaryForeground))

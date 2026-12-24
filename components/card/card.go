@@ -51,7 +51,9 @@ func Card(content func()) ui.Element {
 func With(p Props, content func()) ui.Element {
 	tk := theme.TokensOf()
 	s := spacingOf(p)
-	e := ui.Column().Style(style.Gap(s), style.Padding(s, 0, s, 0), style.Radius(tk.Radius+4), style.Overflow(style.Clip), style.Background(tk.Background), style.BorderWidth(1), style.BorderColor(tk.Foreground.Alpha(0.1)), style.TextColor(tk.Foreground), style.FontSize(14), style.NoShrink(true))
+	// cn-card: bg-card, text-card-foreground, rounded-xl, ring-1
+	// foreground/10 (a 1px border here, so it takes the same room).
+	e := ui.Column().Style(style.Gap(s), style.Padding(s, 0, s, 0), style.Radius(tk.Radius+4), style.Overflow(style.Clip), style.Background(tk.Card), style.BorderWidth(1), style.BorderColor(tk.Foreground.Alpha(0.1)), style.TextColor(tk.Foreground), style.FontSize(14), style.NoShrink(true))
 	spacings = append(spacings, s)
 	e.Children(content)
 	spacings = spacings[:len(spacings)-1]
@@ -76,14 +78,15 @@ func HeaderAction(title, description string, action func()) ui.Element {
 		row := ui.Row().Style(style.Align(style.Center))
 		row.Children(func() {
 			if title != "" {
-				ui.Text(title).Style(style.FontSize(16), style.FontWeight(500), style.TextColor(tk.Foreground))
+				// text-base leading-snug (1.375)
+				ui.Text(title).Style(style.FontSize(16), style.LineHeight(1.375), style.FontWeight(500), style.TextColor(tk.Foreground))
 			}
 			if action != nil {
 				ui.Row().Style(style.Grow(1), style.Justify(style.End)).Children(action)
 			}
 		})
 		if description != "" {
-			ui.Text(description).Style(style.FontSize(14), style.FontWeight(400), style.TextColor(tk.MutedForeground))
+			ui.Text(description).Style(style.FontSize(14), style.FixedLineHeight(20), style.FontWeight(400), style.TextColor(tk.MutedForeground))
 		}
 	})
 	return e
@@ -111,7 +114,7 @@ func ContentEdge(content func()) ui.Element {
 func Footer(content func()) ui.Element {
 	tk := theme.TokensOf()
 	s := spacing()
-	e := ui.Row().Style(style.Padding(s), style.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5))), style.BorderColor(tk.Border), style.BorderWidth(1, 0, 0, 0))
+	e := ui.Row().Style(style.Padding(s), style.Background(theme.Over(tk.Card, tk.Muted.Alpha(0.5))), style.BorderColor(tk.Border), style.BorderWidth(1, 0, 0, 0))
 	e.Children(content)
 	return e
 }

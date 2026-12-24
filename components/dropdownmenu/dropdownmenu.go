@@ -157,7 +157,7 @@ func item[V ui.BoolValue](label string, p ItemProps, role ui.AccessRole, checked
 		s.Align(s.Center),
 		s.Gap(6),
 		s.Padding(4, 6, 4, pl),
-		s.Radius(tk.Radius - 4),
+		s.Radius(tk.Radius - 2),
 		s.Cursor(s.CursorPointer),
 		s.NoShrink(true),
 		s.Width(s.Fill),
@@ -308,7 +308,7 @@ func SubMenuWith(label string, open *ui.Signal[bool], p SubMenuProps, content fu
 		s.Align(s.Center),
 		s.Gap(6),
 		s.Padding(4, 6),
-		s.Radius(tk.Radius-4),
+		s.Radius(tk.Radius-2),
 		s.Cursor(s.CursorPointer),
 		s.NoShrink(true),
 		s.Width(s.Fill),
@@ -400,7 +400,7 @@ func Separator() ui.Element {
 		s.Height(1),
 		s.Width(s.Fill),
 		s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
-		s.Margin(4, 0, 4, 0),
+		s.Margin(4, -4, 4, -4),
 	)
 }
 

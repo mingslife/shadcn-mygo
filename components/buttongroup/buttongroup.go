@@ -10,6 +10,7 @@ package buttongroup
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -102,14 +103,16 @@ func StyleItem(e ui.Element, i int, orientation Orientation, items []Item) ui.El
 		return e
 	}
 	// The focused child paints over its neighbors, as the group's
-	// *:focus-visible:z-10 does, so its ring crosses the seam whole.
-	e.Style(s.Focused(s.ZIndex(10)))
-	tk := theme.TokensOf()
-	md, lg := tk.Radius-2, tk.Radius
-	r := md
-	if it.Kind == TextItem {
-		r = lg
-	}
+	// *:focus-visible:relative *:focus-visible:z-10 does, so its ring
+	// crosses the seam whole.
+	e.Style(s.FocusVisible(s.ZIndex(10), s.Position(s.Relative)))
+	// In a group every child takes rounded-lg (in-data-[slot=button-group]
+	// on the small sizes), whatever its own size, and the group squares the
+	// seams: the outer corners are always Radius.
+	r := theme.TokensOf().Radius
+	// Radii and borders are physical, so in a horizontal RTL row the first
+	// item sits on the right and the group's logical sides flip.
+	rtl := orientation == Horizontal && direction.RTL()
 	first, last := i == 0, i == len(items)-1
 	var attrs []s.Attr
 	switch {
@@ -121,7 +124,11 @@ func StyleItem(e ui.Element, i int, orientation Orientation, items []Item) ui.El
 		attrs = append(attrs, s.Radius(0, 0, r, r))
 	case orientation == Vertical:
 		attrs = append(attrs, s.Radius(0))
+	case first && rtl:
+		attrs = append(attrs, s.Radius(0, r, r, 0))
 	case first:
+		attrs = append(attrs, s.Radius(r, 0, 0, r))
+	case last && rtl:
 		attrs = append(attrs, s.Radius(r, 0, 0, r))
 	case last:
 		attrs = append(attrs, s.Radius(0, r, r, 0))
@@ -132,9 +139,13 @@ func StyleItem(e ui.Element, i int, orientation Orientation, items []Item) ui.El
 	// leading border so the pair shares one line; a borderless child next
 	// to a bordered one keeps that border as the divider.
 	if it.Bordered && i > 0 && items[i-1].Bordered && items[i-1].Kind != GroupItem {
-		if orientation == Vertical {
+		switch {
+		case orientation == Vertical:
 			attrs = append(attrs, s.BorderWidth(0, 1, 1, 1))
-		} else {
+		case rtl:
+			// The later item is to the left: drop its right border.
+			attrs = append(attrs, s.BorderWidth(1, 0, 1, 1))
+		default:
 			attrs = append(attrs, s.BorderWidth(1, 1, 1, 0))
 		}
 	}

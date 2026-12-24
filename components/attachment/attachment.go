@@ -6,6 +6,7 @@ package attachment
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/components/internal/shimmer"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -19,9 +20,9 @@ const (
 	Done State = iota
 	// Idle is an empty slot, drawn with a dashed edge.
 	Idle
-	// Uploading spins in the media box.
+	// Uploading spins in the media box and shimmers the title.
 	Uploading
-	// Processing spins as the file is read.
+	// Processing shimmers the title while the file is read.
 	Processing
 	// Error tints the card with the destructive color.
 	Error
@@ -43,7 +44,7 @@ type Props struct {
 	// Icon draws in the media box; nil shows a generic file glyph.
 	Icon *ui.SVG
 	// Image fills the media box, cover-cropped, as variant="image" with an
-	// <img>; it takes the place of Icon. Spinner states still spin.
+	// <img>; it takes the place of Icon and dims while not Idle or Done.
 	Image ui.ImageSource
 	State State
 	Size  Size
@@ -67,9 +68,42 @@ type Props struct {
 func Group(s *ui.ScrollState, content func()) ui.Element {
 	e := ui.ScrollView().Style(
 		style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
-		style.Padding(4, 4), style.Gap(12),
+		style.PaddingY(4), style.Gap(12),
 	).ScrollSnap(style.SnapMandatory).Scrollbars(false).TrackScroll(s)
 	e.Children(content)
+	// scroll-fade-x, as the docs' mask on the row: each edge fades in as
+	// the row scrolls, over 96 DIP, and clears at the ends; the fade is
+	// 12% of the row wide, 40 at most.
+	rtl := direction.RTL()
+	e.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		surface := theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })
+		ease := func(v float32) float32 {
+			v = max(0, min(1, v))
+			return v * v * (3 - 2*v)
+		}
+		w := min(0.12*r.W, 40)
+		start, end := ease(s.X()/96), ease((s.MaxX()-s.X())/96)
+		left, right := start, end
+		if rtl {
+			left, right = end, start
+		}
+		if left > 0 {
+			pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: w, H: r.H}, ui.LinearGradient{
+				From: surface.Alpha(left), To: surface.Alpha(0), Angle: 90,
+			}, 0)
+		}
+		if right > 0 {
+			pt.FillGradient(ui.Rect{X: r.X + r.W - w, Y: r.Y, W: w, H: r.H}, ui.LinearGradient{
+				From: surface.Alpha(0), To: surface.Alpha(right), Angle: 90,
+			}, 0)
+		}
+	})
+	// The overlay reads the row's place as it paints; repaint when the
+	// place moves, as the row's first layout or a scroll changes it.
+	ui.Effect(func() {
+		_, _ = s.X(), s.MaxX()
+		e.Repaint()
+	})
 	return e
 }
 
@@ -86,6 +120,9 @@ func Action(icon *ui.SVG, label string) ui.Element {
 			}
 			return t.Muted
 		}))),
+		style.FocusVisible(style.Shadow(style.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) style.Color {
+			return t.Ring.Alpha(0.5)
+		})})),
 	).FocusRing(false).Label(label)
 	x.Children(func() {
 		ui.Icon(icon).Style(style.FontSize(12), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })))
@@ -101,14 +138,15 @@ func Attachment(p Props) ui.Element {
 	// Uniform padding on all sides, as nova's p-2 / p-1.5 / p-1 whenever a
 	// media box is present (which it always is here).
 	pad, media, radius := float32(8), float32(40), tk.Radius*1.8
+	mediaRadius, glyph := tk.Radius, float32(16)
 	titleSize, descSize, gap := float32(14), float32(12), float32(8)
 	switch p.Size {
 	case SizeSM:
-		pad, media = 6, 32
+		pad, media, gap = 6, 32, 10
 		titleSize = 12
 	case SizeXS:
 		pad, media, radius, gap = 4, 28, tk.Radius+4, 6
-		titleSize = 12
+		mediaRadius, glyph, titleSize = tk.Radius-2, 14, 12
 	}
 	var e ui.Element
 	if p.Vertical {
@@ -122,8 +160,11 @@ func Attachment(p Props) ui.Element {
 	e.Style(
 		style.Align(style.Center), style.Gap(gap), style.Padding(pad),
 		style.Radius(radius),
-		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
-		style.MinWidth(160), style.NoShrink(true), style.Cursor(style.CursorPointer), style.SnapAlignX(style.Start),
+		style.Background(tk.Card), style.TextColor(tk.Foreground),
+		style.FocusWithin(style.Shadow(style.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) style.Color {
+			return t.Ring.Alpha(0.3)
+		})})),
+		style.MinWidth(160), style.NoShrink(true), style.SnapAlignX(style.Start),
 	)
 	if p.Vertical {
 		// rhea: w-24 media-only, w-30 with content.
@@ -150,18 +191,21 @@ func Attachment(p Props) ui.Element {
 	} else {
 		e.Style(style.BorderWidth(1), style.BorderColor(border))
 	}
-	if p.State != Idle {
-		e.Style(style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted.Alpha(0.5) }))))
-	}
-	e.Label(p.Title).Focusable()
 	if p.OnClick != nil {
+		// The full-card trigger: only then is the card interactive, as
+		// has-[>a,>button]:hover:bg-muted/50.
+		e.Style(
+			style.Cursor(style.CursorPointer),
+			style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted.Alpha(0.5) }))),
+		)
+		e.Label(p.Title).Focusable()
 		e.OnClick(p.OnClick)
 	}
 	e.Children(func() {
 		mAttrs := []style.Attr{
 			style.Align(style.Center), style.Justify(style.Center),
-			style.Radius(tk.Radius - 2),
-			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })),
+			style.Radius(mediaRadius),
+			style.Background(tk.Muted),
 			style.NoShrink(true),
 		}
 		if p.Vertical {
@@ -183,24 +227,25 @@ func Attachment(p Props) ui.Element {
 			}
 			return t.Foreground
 		})
+		g := glyph
+		if p.Vertical {
+			g = 24
+		}
 		m.Children(func() {
-			switch p.State {
-			case Uploading, Processing:
-				spinner.Spinner().Style(style.TextColor(iconColor))
-			default:
-				if p.Image != nil {
-					ui.Image(func() ui.ImageSource { return p.Image }).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
-				} else {
-					icon := p.Icon
-					if icon == nil {
-						icon = fileIcon
-					}
-					glyph := float32(16)
-					if p.Vertical {
-						glyph = 24
-					}
-					ui.Icon(icon).Style(style.FontSize(glyph), style.TextColor(iconColor))
+			switch {
+			case p.Image != nil:
+				img := ui.Image(func() ui.ImageSource { return p.Image }).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+				if p.State != Idle && p.State != Done {
+					img.Style(style.Opacity(0.6))
 				}
+			case p.State == Uploading:
+				spinner.Spinner().Style(style.FontSize(g), style.TextColor(iconColor))
+			default:
+				icon := p.Icon
+				if icon == nil {
+					icon = fileIcon
+				}
+				ui.Icon(icon).Style(style.FontSize(g), style.TextColor(iconColor))
 			}
 		})
 		if hasContent {
@@ -214,8 +259,8 @@ func Attachment(p Props) ui.Element {
 				title := func() ui.Element {
 					return ui.Text(p.Title).Style(
 						style.SingleLine(true), style.Ellipsis("…"),
-						style.FontSize(titleSize), style.FontWeight(500),
-						style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+						style.FontSize(titleSize), style.LineHeight(1.25), style.FontWeight(500),
+						style.TextColor(tk.Foreground),
 					)
 				}
 				if p.State == Uploading || p.State == Processing {
@@ -223,7 +268,7 @@ func Attachment(p Props) ui.Element {
 				} else {
 					title()
 				}
-				if p.Description != "" && p.Size != SizeXS {
+				if p.Description != "" {
 					dc := theme.Adaptive(func(t *theme.Tokens) style.Color {
 						if p.State == Error {
 							return t.Destructive.Alpha(0.8)
@@ -232,17 +277,17 @@ func Attachment(p Props) ui.Element {
 					})
 					ui.Text(p.Description).Style(
 						style.SingleLine(true), style.Ellipsis("…"),
-						style.FontSize(descSize), style.TextColor(dc),
+						style.FontSize(descSize), style.FixedLineHeight(16), style.TextColor(dc),
 					)
 				}
 			})
 		}
 		if p.Vertical {
 			// Vertical: the actions overlay the media's top-right corner,
-			// as nova's cn-attachment-actions (absolute top-3 right-3,
-			// gap-1, above the trigger).
+			// as cn-attachment-actions (absolute top-3 right-3, gap-1,
+			// above the trigger).
 			if p.Actions != nil || p.Removable {
-				ui.Row().Style(style.Gap(4), style.NoShrink(true), style.Position(style.Absolute), style.Top(12), style.Right(12)).Children(func() {
+				ui.Row().Style(style.Gap(4), style.NoShrink(true), style.ZIndex(20), style.Position(style.Absolute), style.Top(12), style.Right(12)).Children(func() {
 					if p.Actions != nil {
 						p.Actions()
 					}
@@ -254,22 +299,25 @@ func Attachment(p Props) ui.Element {
 					}
 				})
 			}
-		} else {
-			if p.Actions != nil {
-				ui.Row().Style(style.Gap(4), style.NoShrink(true)).Children(p.Actions)
-			}
-			if p.Removable {
-				rm := Action(xIcon, "Remove")
-				if p.OnRemove != nil {
-					rm.OnClick(p.OnRemove)
+		} else if p.Actions != nil || p.Removable {
+			// Horizontal: one actions row with no gap, as AttachmentActions.
+			ui.Row().Style(style.NoShrink(true), style.ZIndex(20)).Children(func() {
+				if p.Actions != nil {
+					p.Actions()
 				}
-			}
+				if p.Removable {
+					rm := Action(xIcon, "Remove")
+					if p.OnRemove != nil {
+						rm.OnClick(p.OnRemove)
+					}
+				}
+			})
 		}
 	})
 	return e
 }
 
 var (
-	fileIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`))
+	fileIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>`))
 	xIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`))
 )

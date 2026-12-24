@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -21,8 +22,11 @@ type Props struct {
 	Width, Height float32
 	// Visible is how many slides fit in the viewport (basis-1/N); 0 means 1.
 	Visible int
-	// Vertical glides the slides top to bottom, as orientation="vertical";
-	// the step is Height/Visible.
+	// Gap is the spacing each slide reserves on its trailing side, as the
+	// docs' CarouselContent -ml-4 / CarouselItem pl-4 pair; 0 uses 16.
+	// The step is (Width or Height + Gap) / Visible.
+	Gap float32
+	// Vertical glides the slides top to bottom, as orientation="vertical".
 	Vertical bool
 	// Loop wraps the arrows past the ends, as opts.loop.
 	Loop bool
@@ -46,6 +50,13 @@ func (p Props) visible() int {
 	return p.Visible
 }
 
+func (p Props) gap() float32 {
+	if p.Gap <= 0 {
+		return 16
+	}
+	return p.Gap
+}
+
 // positions is how many stops the arrows step through, as Embla's
 // scrollSnapList: one per slide when a slide fills the viewport.
 func positions(p Props, n int) int {
@@ -62,18 +73,27 @@ func Carousel(p Props, slides []func()) ui.Element {
 	w, h := p.size()
 	last := positions(p, len(slides)) - 1
 	cur := ui.NewMemo(func() int { return max(0, min(last, p.Index.Get())) })
-	e := ui.Box().Style(style.Width(w), style.Height(h), style.Overflow(style.Clip), style.NoShrink(true))
-	step := w / float32(p.visible())
-	if p.Vertical {
-		step = h / float32(p.visible())
+	// In RTL the row lays its first slide at the right, and the track moves
+	// right (+) to bring later slides in from the left.
+	rtl := !p.Vertical && direction.RTL()
+	sign := float32(-1)
+	if rtl {
+		sign = 1
 	}
-	dragging := ui.NewSignal(false)
-	dragOffset := ui.NewSignal(float32(0))
+	e := ui.Box().Style(style.Width(w), style.Height(h), style.Position(style.Relative), style.Overflow(style.Clip), style.NoShrink(true))
+	gap := p.gap()
+	step := (w + gap) / float32(p.visible())
+	if p.Vertical {
+		step = (h + gap) / float32(p.visible())
+	}
+	snap := ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut}
+	posOf := func(i int) float32 { return sign * float32(i) * step }
 	slide := ui.AnimateTo(func() float32 {
-		return -float32(cur.Get()) * step
-	}, ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut})
+		return posOf(cur.Get())
+	}, snap)
 
-	var start, lastPos float32
+	dragging := ui.NewSignal(false)
+	var start, base, lastPos float32
 	var lastT float64
 	velocity := float32(0)
 	e.OnPointer(func(ev ui.PointerEvent) {
@@ -87,8 +107,7 @@ func Carousel(p Props, slides []func()) ui.Element {
 				return
 			}
 			dragging.Set(true)
-			start, lastPos, lastT, velocity = pos, pos, ev.Time, 0
-			dragOffset.Set(0)
+			start, base, lastPos, lastT, velocity = pos, slide.Peek(), pos, ev.Time, 0
 		case ui.PointerMove:
 			if !dragging.Peek() || ev.Button != 0 {
 				return
@@ -97,23 +116,29 @@ func Carousel(p Props, slides []func()) ui.Element {
 				velocity = (pos - lastPos) / float32(dt) * 1000
 			}
 			lastPos, lastT = pos, ev.Time
-			i := cur.Peek()
-			off := pos - start
-			// The track cannot be pulled past its ends.
-			lo, hi := -float32(last-i)*step, float32(i)*step
-			dragOffset.Set(max(lo, min(hi, off)))
+			// The track follows the pointer and cannot be pulled past its ends.
+			off := base + (pos - start)
+			if rtl {
+				off = max(0, min(float32(last)*step, off))
+			} else {
+				off = max(-float32(last)*step, min(0, off))
+			}
+			slide.Jump(off)
 		case ui.PointerRelease, ui.PointerCancel:
 			if !dragging.Peek() {
 				return
 			}
 			dragging.Set(false)
+			target := posOf(cur.Peek())
 			if ev.Kind == ui.PointerRelease {
 				// A flick (over ~300 DIP/s) carries the snap one position further.
-				projected := dragOffset.Peek() + velocity*0.12
-				delta := int(math.Round(float64(projected / step)))
-				p.Index.Set(max(0, min(last, cur.Peek()-delta)))
+				projected := slide.Peek() + velocity*0.12
+				i := max(0, min(last, int(math.Round(float64(projected/(sign*step))))))
+				target = posOf(i)
+				p.Index.Set(i)
 			}
-			dragOffset.Set(0)
+			// Snap from where the finger let go, not from the old slide.
+			slide.Animate(target, snap)
 		}
 	})
 
@@ -124,17 +149,22 @@ func Carousel(p Props, slides []func()) ui.Element {
 	e.Children(func() {
 		track := build().Style(style.Position(style.Absolute), style.Gap(0))
 		if p.Vertical {
-			track.Style(style.Left(0), style.Top(func() style.Length { return style.Px(slide.Get() + dragOffset.Get()) }))
+			track.Style(style.Left(0), style.Top(func() float32 { return slide.Get() }))
+		} else if rtl {
+			// Anchored at the right edge; sliding right by -slide brings the
+			// next (left) slide into view.
+			track.Style(style.Top(0), style.Right(func() float32 { return -slide.Get() }))
 		} else {
-			track.Style(style.Top(0), style.Left(func() style.Length { return style.Px(slide.Get() + dragOffset.Get()) }))
+			track.Style(style.Top(0), style.Left(func() float32 { return slide.Get() }))
 		}
 		track.Children(func() {
 			for _, slideFn := range slides {
 				cell := ui.Column().Style(style.NoShrink(true))
 				if p.Vertical {
-					cell.Style(style.Width(w), style.Height(step))
+					// The trailing gap is padding-bottom, as the item's pt/pl.
+					cell.Style(style.Width(w), style.Height(step), style.PaddingBottom(gap))
 				} else {
-					cell.Style(style.Width(step), style.Height(h))
+					cell.Style(style.Width(step), style.Height(h), style.PaddingEnd(gap))
 				}
 				cell.Children(slideFn)
 			}
@@ -174,19 +204,46 @@ func arrow(p Props, n int, forward bool) ui.Element {
 		if forward {
 			icon = chevronDown
 		}
+	} else if direction.RTL() {
+		// Mirrored, as cn-rtl-flip: back points right and next points left.
+		icon = chevronRight
+		if forward {
+			icon = chevronLeft
+		}
 	}
+	// The docs' outline icon-sm button (28 square, rounded-full): border-input,
+	// background (input/30 in dark), muted hover, disabled at half opacity.
 	e := ui.ButtonBase().Style(
-		style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center),
+		style.Width(28), style.Height(28), style.Align(style.Center), style.Justify(style.Center),
 		style.Radius(999), style.BorderWidth(1),
 		style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input })),
-		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.3))
+			}
+			return t.Background
+		})),
 		style.Cursor(style.CursorPointer), style.NoShrink(true),
-		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted }))),
-		style.Disabled(style.Cursor(style.CursorDefault)),
+		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.5))
+			}
+			return t.Muted
+		}))),
+		style.FocusVisible(
+			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring })),
+			style.Shadow(style.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring.Alpha(0.5) })}),
+		),
+		style.Opacity(func() float64 {
+			if atEdge.Get() {
+				return 0.5
+			}
+			return 1
+		}),
 	).FocusRing(false).Label(label)
-	e.Disabled(atEdge)
+	e.Disabled(atEdge).DimDisabled(false)
 	e.Children(func() {
-		ui.Icon(icon).Style(style.FontSize(16), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })))
+		ui.Icon(icon).Style(style.FontSize(14), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })))
 	})
 	e.OnClick(func() {
 		if atEdge.Peek() {

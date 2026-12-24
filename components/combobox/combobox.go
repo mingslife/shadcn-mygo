@@ -124,7 +124,7 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 	tk := theme.TokensOf()
 	w := p.Width
 	if w == 0 {
-		w = 224
+		w = 215
 	}
 	options := flat(p)
 	shownOptions := func(q string) []string {
@@ -296,7 +296,18 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 			style.Cursor(style.CursorPointer),
 			style.BorderWidth(1),
 			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input })),
-			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+				if t.Dark {
+					return theme.Over(t.Background, t.Input.Alpha(0.3))
+				}
+				return t.Background
+			})),
+			style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+				if t.Dark {
+					return theme.Over(t.Background, t.Input.Alpha(0.5))
+				}
+				return t.Muted
+			}))),
 			ui.Animate(&transition),
 		).FocusRing(false)
 		if p.Title != "" {
@@ -396,40 +407,41 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 			panel.Direction(ui.RightToLeft)
 		}
 		panel.Style(
-			style.Width(w),
-			style.Padding(4),
-			style.Gap(2),
-			style.Radius(tk.Radius+2),
+			style.Width(w+28),
+			style.Padding(0),
+			style.Gap(0),
+			style.Radius(tk.Radius),
 			style.Overflow(style.Clip),
-			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
-			style.BorderWidth(1),
-			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
 			style.Shadow(
-				style.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: style.RGBA(0, 0, 0, 0.1)},
-				style.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: style.RGBA(0, 0, 0, 0.1)},
+				style.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })},
+				style.BoxShadow{Y: 4, Blur: 6, Spread: -1, Color: style.RGBA(0, 0, 0, 0.1)},
+				style.BoxShadow{Y: 2, Blur: 4, Spread: -2, Color: style.RGBA(0, 0, 0, 0.1)},
 			),
 		)
 		panel.Children(func() {
 			if p.Popup {
-				search := ui.Row().Style(
-					style.Align(style.Center),
-					style.Height(32),
-					style.Padding(0, 8, 0, 8),
-					style.Gap(6),
-					style.Width(style.Fill),
-					style.NoShrink(true),
-					style.Radius(tk.Radius),
-					style.BorderWidth(1),
-					style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input.Alpha(0.3) })),
-					style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return theme.Over(t.Background, t.Input.Alpha(0.3)) })),
-					style.FocusWithin(
-						style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring })),
-						style.Shadow(style.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring.Alpha(0.5) })}),
-					),
-				)
-				search.Children(func() {
-					f := buildField(true)
-					f.AutoFocus()
+				ui.Column().Style(style.Padding(4, 4, 0, 4), style.Width(style.Fill), style.NoShrink(true)).Children(func() {
+					search := ui.Row().Style(
+						style.Align(style.Center),
+						style.Height(32),
+						style.PaddingStart(8),
+						style.Width(style.Fill),
+						style.NoShrink(true),
+						style.Radius(tk.Radius),
+						style.BorderWidth(1),
+						style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input.Alpha(0.3) })),
+						style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return theme.Over(t.Popover, t.Input.Alpha(0.3)) })),
+						style.FocusWithin(
+							style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring })),
+							style.Shadow(style.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring.Alpha(0.5) })}),
+						),
+					)
+					search.Children(func() {
+						f := buildField(true)
+						f.Style(style.PaddingStart(6))
+						f.AutoFocus()
+					})
 				})
 			}
 
@@ -441,11 +453,9 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 					if empty == "" {
 						empty = "No items found."
 					}
-					ui.Text(empty).Style(
-						style.FontSize(14),
-						style.Padding(6, 8),
-						style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
-					)
+					ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Padding(8, 0, 8, 0)).Children(func() {
+						ui.Text(empty).Style(style.FontSize(14), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })))
+					})
 					return
 				}
 
@@ -461,8 +471,9 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 					}
 					item := ui.Row().Style(
 						style.Align(style.Center),
-						style.Padding(6, 8),
-						style.Radius(tk.Radius-4),
+						style.Gap(8),
+						style.Padding(4, 32, 4, 6),
+						style.Radius(tk.Radius-2),
 						style.Cursor(style.CursorPointer),
 						style.Width(style.Fill),
 						style.Background(func() style.Color {
@@ -481,13 +492,13 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 						if p.Item != nil {
 							p.Item(opt)
 						} else {
-							ui.Text(opt).Style(style.SingleLine(true), style.Grow(1), style.FontSize(14), style.TextColor(fg))
+							ui.Text(opt).Style(style.SingleLine(true), style.Grow(1), style.FontSize(14), style.FixedLineHeight(20), style.TextColor(fg))
 						}
-						if p.Item == nil {
-							ui.Show(func() bool { return selected.Get() == opt }, func() {
-								ui.Icon(checkIcon).Style(style.FontSize(14), style.TextColor(fg), style.NoShrink(true))
+						ui.Show(func() bool { return selected.Get() == opt }, func() {
+							ui.Box().Style(style.Position(style.Absolute), style.Right(8), style.Width(16), style.Height(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+								ui.Icon(checkIcon).Style(style.FontSize(16), style.TextColor(fg), style.NoShrink(true))
 							})
-						}
+						})
 					})
 					item.OnHover(func(in bool) {
 						if in && s.Highlighted.Peek() != i {
@@ -499,7 +510,7 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 					})
 				}
 
-				list := ui.ScrollView().Style(style.MaxHeight(252), style.Width(style.Fill), style.NoShrink(true)).Scrollbars(false).TrackScroll(scroll)
+				list := ui.ScrollView().Style(style.MaxHeight(252), style.Width(style.Fill), style.Padding(4), style.NoShrink(true)).Scrollbars(false).TrackScroll(scroll)
 				list.Children(func() {
 					if len(p.Groups) == 0 {
 						for _, opt := range shown {
@@ -521,14 +532,14 @@ func Combobox(selected *ui.Signal[string], open *ui.Signal[bool], s *State, p Pr
 								ui.Box().Style(
 									style.Height(1),
 									style.Width(style.Fill),
-									style.Margin(4, 0, 4, 0),
+									style.Margin(4, -4, 4, -4),
 									style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
 								)
 							}
 							first = false
 							ui.Text(g.Label).Style(
 								style.FontSize(12),
-								style.FontWeight(500),
+								style.FixedLineHeight(16),
 								style.Padding(6, 8),
 								style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
 							)
@@ -620,9 +631,9 @@ func Multiple(selected *ui.Signal[[]string], open *ui.Signal[bool], s *State, p 
 				chip := ui.Row().Style(
 					style.Align(style.Center),
 					style.Height(21),
-					style.Padding(0, 6, 0, 6),
+					style.Padding(0, 0, 0, 6),
 					style.Gap(4),
-					style.Radius(4),
+					style.Radius(tk.Radius-4),
 					style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })),
 					style.NoShrink(true),
 				)
@@ -740,16 +751,15 @@ func Multiple(selected *ui.Signal[[]string], open *ui.Signal[bool], s *State, p 
 		}
 		panel.Style(
 			style.Width(w),
-			style.Padding(4),
-			style.Gap(2),
-			style.Radius(tk.Radius+2),
+			style.Padding(0),
+			style.Gap(0),
+			style.Radius(tk.Radius),
 			style.Overflow(style.Clip),
-			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
-			style.BorderWidth(1),
-			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
 			style.Shadow(
-				style.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: style.RGBA(0, 0, 0, 0.1)},
-				style.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: style.RGBA(0, 0, 0, 0.1)},
+				style.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })},
+				style.BoxShadow{Y: 4, Blur: 6, Spread: -1, Color: style.RGBA(0, 0, 0, 0.1)},
+				style.BoxShadow{Y: 2, Blur: 4, Spread: -2, Color: style.RGBA(0, 0, 0, 0.1)},
 			),
 		)
 		panel.Children(func() {
@@ -760,14 +770,12 @@ func Multiple(selected *ui.Signal[[]string], open *ui.Signal[bool], s *State, p 
 					if empty == "" {
 						empty = "No items found."
 					}
-					ui.Text(empty).Style(
-						style.FontSize(14),
-						style.Padding(6, 8),
-						style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
-					)
+					ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Padding(8, 0, 8, 0)).Children(func() {
+						ui.Text(empty).Style(style.FontSize(14), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })))
+					})
 					return
 				}
-				list := ui.ScrollView().Style(style.MaxHeight(252), style.Width(style.Fill), style.NoShrink(true)).Scrollbars(false).TrackScroll(scroll)
+				list := ui.ScrollView().Style(style.MaxHeight(252), style.Width(style.Fill), style.Padding(4), style.NoShrink(true)).Scrollbars(false).TrackScroll(scroll)
 				list.Children(func() {
 					for i, opt := range shown {
 						i, opt := i, opt
@@ -780,8 +788,8 @@ func Multiple(selected *ui.Signal[[]string], open *ui.Signal[bool], s *State, p 
 						item := ui.Row().Style(
 							style.Align(style.Center),
 							style.Gap(8),
-							style.Padding(6, 8),
-							style.Radius(tk.Radius-4),
+							style.Padding(4, 32, 4, 6),
+							style.Radius(tk.Radius-2),
 							style.Cursor(style.CursorPointer),
 							style.Width(style.Fill),
 							style.Background(func() style.Color {
@@ -797,9 +805,11 @@ func Multiple(selected *ui.Signal[[]string], open *ui.Signal[bool], s *State, p 
 							}
 						})
 						item.Children(func() {
-							ui.Text(opt).Style(style.SingleLine(true), style.Grow(1), style.FontSize(14), style.TextColor(fg))
+							ui.Text(opt).Style(style.SingleLine(true), style.Grow(1), style.FontSize(14), style.FixedLineHeight(20), style.TextColor(fg))
 							ui.Show(func() bool { return has(opt) }, func() {
-								ui.Icon(checkIcon).Style(style.FontSize(14), style.TextColor(fg))
+								ui.Box().Style(style.Position(style.Absolute), style.Right(8), style.Width(16), style.Height(16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+									ui.Icon(checkIcon).Style(style.FontSize(16), style.TextColor(fg))
+								})
 							})
 						})
 						item.OnHover(func(in bool) {

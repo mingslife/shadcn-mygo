@@ -95,11 +95,17 @@ func StyleButton(b ui.Element, label string, p ButtonProps) ui.Element {
 	fg := theme.Adaptive(func(t *theme.Tokens) style.Color { _, _, fg := colors(t, p.Variant, rest); return fg })
 	hoverBg := theme.Adaptive(func(t *theme.Tokens) style.Color { bg, _, _ := colors(t, p.Variant, hover); return bg })
 
+	// nova: rounded-lg (Radius), but the xs and sm sizes drop to
+	// min(radius-md, 10/12), which is radius-md (Radius-2).
+	radius := tk.Radius
+	switch p.Size {
+	case SizeXS, SizeSM, SizeIconXS, SizeIconSM:
+		radius = tk.Radius - 2
+	}
 	attrs := []style.Attr{
 		style.Height(m.height),
-		style.Padding(0, pr, 0, pl),
 		style.Gap(m.gap),
-		style.Radius(tk.Radius - 2),
+		style.Radius(radius),
 		style.FontSize(m.fontSize),
 		style.FontWeight(500),
 		style.Cursor(style.CursorPointer),
@@ -112,6 +118,10 @@ func StyleButton(b ui.Element, label string, p ButtonProps) ui.Element {
 		// also dresses plain rows (a collapsible/menu trigger), which start
 		// left-aligned.
 		attrs = append(attrs, style.Width(m.square), style.Padding(0), style.Align(style.Center), style.Justify(style.Center))
+	} else {
+		// Logical sides: the data-icon paddings follow the reading direction,
+		// as the ui-rtl variant's pl/pr swap does.
+		attrs = append(attrs, style.PaddingY(0), style.PaddingStart(pl), style.PaddingEnd(pr))
 	}
 	if p.Variant == Outline {
 		attrs = append(attrs, style.BorderWidth(1), style.BorderColor(restBorder))
@@ -206,7 +216,8 @@ func metricsOf(s Size) metrics {
 	case SizeIconXS:
 		m = metrics{height: 24, square: 24, gap: 4, fontSize: 12, glyph: 12}
 	case SizeIconSM:
-		m = metrics{height: 28, square: 28, gap: 4, fontSize: 12.8, glyph: 14}
+		// nova's icon-sm sets no svg size: the base size-4 (16) stays.
+		m = metrics{height: 28, square: 28, gap: 4, fontSize: 12.8, glyph: 16}
 	case SizeIconLG:
 		m = metrics{height: 36, square: 36, gap: 6, fontSize: 14, glyph: 16}
 	}

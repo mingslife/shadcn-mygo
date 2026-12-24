@@ -54,6 +54,11 @@ type Props struct {
 	Width float32
 	// MaxHeight caps the list; it scrolls past it. 0 uses 288, as max-h-72.
 	MaxHeight float32
+	// Bordered draws the 1px border around the palette, as the demo's
+	// className border; the dialog leaves it off.
+	Bordered bool
+	// Dialog rounds items to rounded-lg (10), as in-data-[slot=dialog-content].
+	Dialog bool
 }
 
 // ItemProps configures one action row.
@@ -83,6 +88,7 @@ type menu struct {
 	shown    bool // a visible group since the last separator
 	empty    string
 	hasEmpty bool
+	dialog   bool // round items to rounded-lg
 }
 
 var menus []*menu
@@ -115,12 +121,18 @@ func Command(s *State, p Props, groups func()) ui.Element {
 
 	boxAttrs := []style.Attr{
 		style.NoShrink(true),
-		style.Radius(tk.Radius + 2),
+		// cn-command's rounded-xl! (14) is important: the demo's
+		// rounded-lg class does not override it.
+		style.Radius(tk.Radius + 4),
 		style.Overflow(style.Clip),
 		style.Padding(4),
 		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
-		style.BorderWidth(1),
-		style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })),
+	}
+	if p.Bordered {
+		boxAttrs = append(boxAttrs,
+			style.BorderWidth(1),
+			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
+		)
 	}
 	if p.Width > 0 {
 		boxAttrs = append(boxAttrs, style.Width(p.Width))
@@ -150,9 +162,8 @@ func Command(s *State, p Props, groups func()) ui.Element {
 		ui.Column().Style(style.Padding(4, 4, 0, 4), style.Width(style.Fill), style.NoShrink(true)).Children(func() {
 			ui.Row().Style(
 				style.Align(style.Center),
-				style.Gap(8),
 				style.Height(32),
-				style.Padding(0, 10, 0, 10),
+				style.PaddingStart(8),
 				style.Width(style.Fill),
 				style.NoShrink(true),
 				style.Radius(tk.Radius),
@@ -168,7 +179,8 @@ func Command(s *State, p Props, groups func()) ui.Element {
 				)
 				field := ui.TextInputBase(s.Query)
 				field.Style(
-					style.Height(30),
+					style.Height(20),
+					style.PaddingStart(6),
 					style.Grow(1),
 					style.FontSize(14),
 					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
@@ -204,7 +216,7 @@ func Command(s *State, p Props, groups func()) ui.Element {
 		list.Children(func() {
 			ui.Dynamic(func() {
 				q := s.Query.Get()
-				m := &menu{s: s, query: q, actions: map[int]func(){}}
+				m := &menu{s: s, query: q, actions: map[int]func(){}, dialog: p.Dialog}
 				activeMenu = m
 				menus = append(menus, m)
 				groups()
@@ -258,7 +270,7 @@ func Group(label string, content func()) ui.Element {
 	if m != nil {
 		start = len(m.matches)
 	}
-	e := ui.Column().Style(style.Gap(2), style.Width(style.Fill), style.Padding(4))
+	e := ui.Column().Style(style.Gap(0), style.Width(style.Fill), style.Padding(4))
 	e.Children(func() {
 		if label != "" {
 			ui.Row().Style(style.Padding(6, 8), style.Width(style.Fill)).Children(func() {
@@ -271,7 +283,7 @@ func Group(label string, content func()) ui.Element {
 				)
 			})
 		}
-		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(content)
+		ui.Column().Style(style.Gap(0), style.Width(style.Fill)).Children(content)
 	})
 	if m != nil {
 		if len(m.matches) == start {
@@ -306,7 +318,7 @@ func Separator() ui.Element {
 	return ui.Box().Style(
 		style.Height(1),
 		style.Width(style.Fill),
-		style.Margin(4, 0, 4, 0),
+		style.Margin(0, -4, 0, -4),
 		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
 	)
 }
@@ -336,11 +348,15 @@ func Item(label string, p ItemProps) ui.Element {
 		return ui.Element{}
 	}
 
+	radius := tk.Radius - 4
+	if m != nil && m.dialog {
+		radius = tk.Radius
+	}
 	attrs := []style.Attr{
 		style.Align(style.Center),
 		style.Gap(8),
 		style.Padding(6, 8),
-		style.Radius(tk.Radius - 4),
+		style.Radius(radius),
 		style.Width(style.Fill),
 	}
 	if p.Disabled {
@@ -407,13 +423,14 @@ func Dialog(open *ui.Signal[bool], s *State, p Props, groups func()) {
 		w = 448
 	}
 	p.Width = w
+	p.Dialog = true
 	modal.Show(open, 100*time.Millisecond, func(panel ui.Element, away func() float32) {
 		panel.Style(
 			style.Width(w),
 			style.MaxWidth(style.Percent(90)),
 			style.MaxHeight(style.Percent(90)),
 			style.Padding(0),
-			style.Radius(tk.Radius+2),
+			style.Radius(tk.Radius+4),
 			style.Overflow(style.Clip),
 			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
 			style.Shadow(

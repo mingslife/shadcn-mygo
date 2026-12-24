@@ -53,19 +53,21 @@ func Badge(label string, p Props) ui.Element {
 	c := ui.Current()
 	start := (p.Icon != nil && !p.IconEnd) || (p.Spinner && !p.SpinnerEnd)
 	end := (p.Icon != nil && p.IconEnd) || (p.Spinner && p.SpinnerEnd)
+	// px-2, with the icon side at pl-1.5 / pr-1.5, logical as the RTL
+	// variant swaps them.
 	pl, pr := float32(8), float32(8)
 	if start {
-		pl = 4
+		pl = 6
 	}
 	if end {
-		pr = 4
+		pr = 6
 	}
 	attrs := []s.Attr{
 		s.Height(20),
 		s.Align(s.Center),
 		s.Justify(s.Center),
 		s.Gap(4),
-		s.Padding(2, pr, 2, pl),
+		s.PaddingY(2), s.PaddingStart(pl), s.PaddingEnd(pr),
 		s.Radius(999),
 		s.FontSize(12),
 		s.FontWeight(500),
@@ -94,12 +96,9 @@ func Badge(label string, p Props) ui.Element {
 		})))
 		fg = theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Destructive })
 		if p.Href != "" {
+			// [a]:hover:bg-destructive/20 in both appearances.
 			hoverAttrs = append(hoverAttrs, s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color {
-				a := float32(0.2)
-				if t.Dark {
-					a = 0.4
-				}
-				return theme.Over(t.Background, t.Destructive.Alpha(a))
+				return theme.Over(t.Background, t.Destructive.Alpha(0.2))
 			})))
 		}
 	case Outline:
@@ -143,11 +142,19 @@ func Badge(label string, p Props) ui.Element {
 		attrs = append(attrs, s.Hover(hoverAttrs...))
 	}
 	if p.Href != "" {
-		attrs = append(attrs, s.Cursor(s.CursorPointer))
+		// focus-visible:border-ring focus-visible:ring-[3px] ring-ring/50
+		attrs = append(attrs,
+			s.Cursor(s.CursorPointer),
+			s.FocusVisible(
+				s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring })),
+				s.Shadow(s.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Ring.Alpha(0.5) })}),
+			),
+		)
 	}
 
 	e := ui.Row().Style(attrs...)
 	if p.Href != "" {
+		e.Focusable().Role(ui.RoleLink).Label(label)
 		e.OnClick(func() {
 			c.OpenURL(p.Href)
 		})

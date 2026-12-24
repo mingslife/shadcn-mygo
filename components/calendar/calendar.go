@@ -143,6 +143,10 @@ func grid(date *ui.Signal[time.Time], p Props) ui.Element {
 	if p.ShowWeekNumber {
 		width += float32(n) * cell
 	}
+	if p.Bordered {
+		// The 1px border sits inside the width.
+		width += 2
+	}
 
 	monthSig := p.Month
 	if monthSig == nil {
@@ -342,6 +346,11 @@ func caption(tk *theme.Tokens, rmd float32, loc locale, base time.Time, jy, jm i
 		)
 		return
 	}
+	// The docs' dropdown caption: the selected month (short, unless
+	// LongMonths) and year as plain text triggers, gap 6, no chevron.
+	if !p.LongMonths && !loc.persian {
+		monthName = shortMonth(int(base.Month()))
+	}
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		monthTrigger := dropdownTrigger(rmd, monthName)
 		captionPanel(tk, monthTrigger, st.MonthOpen, func() {
@@ -387,8 +396,12 @@ func caption(tk *theme.Tokens, rmd float32, loc locale, base time.Time, jy, jm i
 }
 
 func dropdownTrigger(rmd float32, label string) ui.Element {
+	// caption label: h-6 (24), pl-1.5 pr-1 (6/4), gap-1 (4), 14px medium,
+	// with a 14px muted chevron.
+	// The docs' dropdown caption label: flex h-8 items-center gap-1 rounded-md
+	// pr-1 pl-2 text-sm, with a 14px muted chevron.
 	b := ui.ButtonBase().Style(
-		style.Height(24), style.Padding(0, 4, 0, 6), style.Gap(4), style.Radius(rmd),
+		style.Height(32), style.PaddingStart(8), style.PaddingEnd(4), style.Gap(4), style.Radius(rmd),
 		style.Align(style.Center), style.Cursor(style.CursorPointer), style.Background(style.Transparent),
 		style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
 		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Accent }))),
@@ -463,7 +476,8 @@ func monthGrid(rmd, cell float32, loc locale, first time.Time, now time.Time, se
 				ui.Box().Style(style.Width(cell))
 			}
 			for i := 0; i < 7; i++ {
-				ui.Box().Style(style.Width(cell), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// The weekday row is 22 high, aligning the first week at 83.
+				ui.Box().Style(style.Width(cell), style.Height(22), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Text(loc.weekdays[(loc.weekStart+i)%7]).Style(style.FontSize(12.8), style.TextColor(muted), style.SingleLine(true))
 				})
 			}
