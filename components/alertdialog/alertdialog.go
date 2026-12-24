@@ -18,8 +18,12 @@ type Props struct {
 	// beside the title, or above it when Small.
 	Media *ui.SVG
 	// MediaDestructive tints the media tile with the destructive color,
-	// as the docs' bg-destructive/10 text-destructive override.
+	// as the docs' bg-destructive/10 dark:bg-destructive/20 override.
 	MediaDestructive bool
+	// DescriptionContent builds the description as inline content, as
+	// shadcn's AlertDialogDescription children: a ui.RichText of runs,
+	// links included. When set, it replaces description.
+	DescriptionContent func()
 }
 
 // AlertDialog shows the confirmation while open is true; actions builds the
@@ -60,7 +64,7 @@ func With(open *ui.Signal[bool], title, description string, actions func(), p Pr
 			s.Padding(16, 0, 0, 0),
 			s.Radius(r),
 			s.Overflow(s.Clip),
-			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 			s.BorderWidth(1),
 			s.BorderColor(border),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
@@ -81,7 +85,7 @@ func With(open *ui.Signal[bool], title, description string, actions func(), p Pr
 				// buttons (sm:flex-row sm:justify-end).
 				footerAttrs := []s.Attr{
 					s.Gap(8), s.Width(s.Fill), s.Padding(16),
-					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return theme.Over(t.Background, t.Muted.Alpha(0.5)) })),
+					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return theme.Over(t.Popover, t.Muted.Alpha(0.5)) })),
 					s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
 					s.BorderWidth(1, 0, 0, 0),
 				}
@@ -105,7 +109,7 @@ func header(title, description string, p Props) {
 		col.Children(func() {
 			if title != "" {
 				tAttrs := []s.Attr{
-					s.FontSize(16), s.FontWeight(500),
+					s.FontSize(16), s.FontWeight(500), s.FixedLineHeight(24),
 					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 				}
 				if centered {
@@ -113,15 +117,19 @@ func header(title, description string, p Props) {
 				}
 				ui.Text(title).Style(tAttrs...)
 			}
-			if description != "" {
+			if p.DescriptionContent != nil || description != "" {
 				dAttrs := []s.Attr{
-					s.FontSize(14),
+					s.FontSize(14), s.FixedLineHeight(20),
 					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
 				}
 				if centered {
 					dAttrs = append(dAttrs, s.TextAlign(s.Center))
 				}
-				ui.Text(description).Style(dAttrs...)
+				if p.DescriptionContent != nil {
+					ui.RichText(func() { p.DescriptionContent() }).Style(dAttrs...)
+				} else {
+					ui.Text(description).Style(dAttrs...)
+				}
 			}
 		})
 	}
@@ -150,13 +158,20 @@ func media(p Props) {
 	bg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })
 	fg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
 	if p.MediaDestructive {
-		bg = theme.Adaptive(func(t *theme.Tokens) s.Color { return theme.Over(t.Background, t.Destructive.Alpha(0.1)) })
+		bg = theme.Adaptive(func(t *theme.Tokens) s.Color {
+			alpha := float32(0.1)
+			if t.Dark {
+				alpha = 0.2
+			}
+			return theme.Over(t.Popover, t.Destructive.Alpha(alpha))
+		})
 		fg = theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Destructive })
 	}
 	tk := theme.TokensOf()
+	// rounded-md (tk.Radius - 2) and mb-2, as the nova media tile.
 	ui.Row().Style(
 		s.Width(40), s.Height(40), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-		s.Radius(tk.Radius), s.Background(bg),
+		s.Radius(tk.Radius-2), s.Background(bg), s.MarginBottom(8),
 	).Children(func() {
 		ui.Icon(p.Media).Style(s.FontSize(24), s.TextColor(fg))
 	})
