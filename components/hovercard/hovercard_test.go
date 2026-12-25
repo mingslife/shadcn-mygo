@@ -104,6 +104,30 @@ func TestPlacement(t *testing.T) {
 	}
 }
 
+func TestPanelDimensions(t *testing.T) {
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			trigger := ui.ButtonBase().Style(s.Width(80), s.Height(32))
+			Card(trigger, open, Props{}, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(20)).Label("content")
+			})
+		})
+	}, 800, 600)
+	panel, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok {
+		t.Fatal("panel not found")
+	}
+	content, ok := tt.Find("content")
+	if !ok {
+		t.Fatal("content not found")
+	}
+	if panel.Bounds.W != 256 || content.X-panel.Bounds.X != 10 || content.W != 236 {
+		t.Fatalf("unexpected panel dimensions: panel=%+v content=%+v", panel.Bounds, content)
+	}
+}
+
 func TestAlignmentAndCollision(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		for _, align := range []Align{AlignStart, AlignCenter, AlignEnd} {

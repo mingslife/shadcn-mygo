@@ -52,7 +52,7 @@ type Props struct {
 const defaultCloseDelay = 300 * time.Millisecond
 
 var fade = &ui.Transition{
-	Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
+	Animation: ui.Animation{Duration: 100 * time.Millisecond, Ease: ui.EaseOut},
 	Opacity:   true,
 }
 
@@ -130,14 +130,13 @@ func Card(trigger ui.Element, open *ui.Signal[bool], p Props, content func()) ui
 			s.Gap(10),
 			s.Padding(10),
 			s.Radius(tk.Radius),
-			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 			s.FontSize(14),
-			s.BorderWidth(1),
-			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
 			s.Shadow(
-				s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)},
-				s.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -1, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 2, Blur: 4, Spread: -2, Color: s.RGBA(0, 0, 0, 0.1)},
 			),
 		)
 		pan.Children(content)
