@@ -2,6 +2,10 @@
 
 # shadcn-mygo
 
+[![GoDoc](https://pkg.go.dev/badge/github.com/mingslife/shadcn-mygo?status.svg)](https://pkg.go.dev/github.com/mingslife/shadcn-mygo?tab=doc)
+[![MIT License](https://img.shields.io/badge/license-MIT-brightgreen.svg)](https://opensource.org/licenses/MIT)
+[![codecov](https://codecov.io/github/mingslife/shadcn-mygo/graph/badge.svg?token=HUS38zKJFX)](https://codecov.io/github/mingslife/shadcn-mygo)
+
 [English](README.md) | 中文
 
 将 shadcn/ui 移植到 Go，基于 [MyGo](https://github.com/egoist/mygo) 原生 UI 绘制。
