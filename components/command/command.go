@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/modal"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -15,13 +16,34 @@ import (
 // State is the palette's own state: the query and the highlighted item.
 type State struct {
 	// Query filters the list.
-	Query string
+	Query *ui.Signal[string]
 	// Highlighted is the index (across all matching items, in build order)
 	// that Enter chooses; -1 for none.
-	Highlighted int
+	Highlighted *ui.Signal[int]
 	// Chosen is the item last chosen, or -1; the caller reads it and sets
 	// it back to -1 once handled.
-	Chosen int
+	Chosen *ui.Signal[int]
+}
+
+// NewState initializes a State with reactive signals.
+func NewState() *State {
+	return &State{
+		Query:       ui.NewSignal(""),
+		Highlighted: ui.NewSignal(-1),
+		Chosen:      ui.NewSignal(-1),
+	}
+}
+
+func (s *State) init() {
+	if s.Query == nil {
+		s.Query = ui.NewSignal("")
+	}
+	if s.Highlighted == nil {
+		s.Highlighted = ui.NewSignal(-1)
+	}
+	if s.Chosen == nil {
+		s.Chosen = ui.NewSignal(-1)
+	}
 }
 
 // Props configures the palette.
@@ -32,6 +54,11 @@ type Props struct {
 	Width float32
 	// MaxHeight caps the list; it scrolls past it. 0 uses 288, as max-h-72.
 	MaxHeight float32
+	// Bordered draws the 1px border around the palette, as the demo's
+	// className border; the dialog leaves it off.
+	Bordered bool
+	// Dialog rounds items to rounded-lg (10), as in-data-[slot=dialog-content].
+	Dialog bool
 }
 
 // ItemProps configures one action row.
@@ -42,6 +69,8 @@ type ItemProps struct {
 	Shortcut string
 	// Disabled fades the row and skips it in the arrow walk.
 	Disabled bool
+	// OnSelect runs when the item is clicked or activated with Enter.
+	OnSelect func()
 }
 
 var search = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`))
@@ -51,15 +80,15 @@ var search = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" wid
 // itself and the arrow keys know the order.
 type menu struct {
 	s        *State
-	field    ui.Element
-	list     ui.Element
+	query    string
 	matches  []int // item indices that pass the filter, in build order
 	enabled  []int // subset that is not disabled
-	idx      int   // next item index
-	prevHi   int
+	actions  map[int]func()
+	idx      int  // next item index
 	shown    bool // a visible group since the last separator
 	empty    string
 	hasEmpty bool
+	dialog   bool // round items to rounded-lg
 }
 
 var menus []*menu
@@ -78,105 +107,149 @@ func matches(query, label string) bool {
 // Command draws the palette; groups builds the sections with Group and
 // Item. The first matching item starts highlighted; Up and Down walk the
 // enabled items and Enter chooses the highlight.
-func Command(c *ui.Context, s *State, p Props, groups func()) ui.Element {
-	tk := theme.TokensOf(c)
-	cap := p.MaxHeight
-	if cap == 0 {
-		cap = 288
+func Command(s *State, p Props, groups func()) ui.Element {
+	if s == nil {
+		s = NewState()
+	} else {
+		s.init()
 	}
-	// The inline palette carries only a border, as the docs' Command
-	// (rounded-lg border); the shadow belongs to the dialog wrapper.
-	box := ui.Column(c).Shrink(0).Radius(tk.Radius+2).Clip().Padding(4).
-		Background(tk.Popover).Border(1, tk.Foreground.Alpha(0.1))
+	tk := theme.TokensOf()
+	capH := p.MaxHeight
+	if capH == 0 {
+		capH = 288
+	}
+
+	boxAttrs := []style.Attr{
+		style.NoShrink(true),
+		// cn-command's rounded-xl! (14) is important: the demo's
+		// rounded-lg class does not override it.
+		style.Radius(tk.Radius + 4),
+		style.Overflow(style.Clip),
+		style.Padding(4),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
+	}
+	if p.Bordered {
+		boxAttrs = append(boxAttrs,
+			style.BorderWidth(1),
+			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
+		)
+	}
 	if p.Width > 0 {
-		box.Width(p.Width)
+		boxAttrs = append(boxAttrs, style.Width(p.Width))
 	}
-	m := &menu{s: s, prevHi: s.Highlighted}
-	menus = append(menus, m)
-	box.Children(func() {
-		// The search field: an input/30 box with its dimmed icon, as
-		// cn-command-input-group, wrapped in cn-command-input-wrapper's
-		// p-1 pb-0 — 8 from the box's edges on top and sides.
-		wrap := ui.Column(c).Padding(4, 4, 0, 4).FillWidth().Shrink(0)
-		wrap.Children(func() {
-			row := ui.Row(c).AlignItems(ui.Center).Gap(8).Height(32).PaddingX(10).
-				FillWidth().Shrink(0).Radius(tk.Radius).
-				Border(1, tk.Input.Alpha(0.3)).
-				Background(theme.Over(tk.Popover, tk.Input.Alpha(0.3)))
-			row.Children(func() {
-				ui.Icon(c, search).FontSize(16).TextColor(tk.MutedForeground).Opacity(0.5).Shrink(0)
-				m.field = ui.TextInputBase(c, &s.Query).Height(30).Grow(1).
-					FontSize(14).TextColor(tk.Foreground).FocusRing(false).
-					Border(0, ui.Transparent).Background(ui.Transparent)
-				if p.Placeholder != "" {
-					m.field.Placeholder(p.Placeholder)
-					// The placeholder names the field for assistive technology,
-					// as cmdk's input aria-label falls back to it.
-					m.field.Label(p.Placeholder)
-				}
-			})
-		})
-		// No focus ring: cn-command-input-group keeps shadow-none and the
-		// input's outline-hidden, the field reads calm inside the palette.
-		// Grow-and-shrink so a capped dialog panel pulls the list in to
-		// scroll rather than letting its tail spill past the panel.
-		m.list = ui.Scroll(c).MaxHeight(cap).FillWidth().Grow(1).MinHeight(0).Scrollbars(false)
-		st := ui.Local(m.list, "listScroll", func() ui.ScrollState { return ui.ScrollState{} })
-		m.list.TrackScroll(st)
-		m.list.Children(groups)
-		// The empty note draws only when nothing matched, appended after
-		// the groups so the count is known.
-		if m.hasEmpty && len(m.matches) == 0 {
-			m.list.Children(func() {
-				ui.Row(c).Justify(ui.Center).PaddingY(24).FillWidth().Children(func() {
-					ui.Text(c, m.empty).FontSize(14).TextColor(tk.Foreground)
-				})
-			})
-		}
-	})
-	// Items registered during the build; now wire the keys. Typing resets
-	// the highlight to the first match, as cmdk's auto first-item selection.
-	queried := m.field.Valid() && m.field.Changed()
-	if queried || s.Highlighted < 0 || !contains(m.matches, s.Highlighted) {
-		if len(m.enabled) > 0 {
-			s.Highlighted = m.enabled[0]
-		} else {
-			s.Highlighted = -1
-		}
-		// The rows were built with the old highlight; redraw at once so the
-		// first item shows selected from the start, as cmdk does.
-		if s.Highlighted != m.prevHi {
-			c.Invalidate()
-		}
-	}
+	box := ui.Column().Style(boxAttrs...)
+
+	var activeMenu *menu
 	walk := func(dir int) {
-		if len(m.enabled) == 0 {
+		if activeMenu == nil || len(activeMenu.enabled) == 0 {
 			return
 		}
+		cur := s.Highlighted.Peek()
 		at := 0
-		for i, idx := range m.enabled {
-			if idx == s.Highlighted {
+		for i, idx := range activeMenu.enabled {
+			if idx == cur {
 				at = i
 				break
 			}
 		}
-		at = (at + dir + len(m.enabled)) % len(m.enabled)
-		s.Highlighted = m.enabled[at]
-		c.Invalidate()
+		at = (at + dir + len(activeMenu.enabled)) % len(activeMenu.enabled)
+		s.Highlighted.Set(activeMenu.enabled[at])
 	}
-	if m.field.Valid() {
-		switch {
-		case m.field.Shortcut(0, ui.KeyDown):
-			walk(1)
-		case m.field.Shortcut(0, ui.KeyUp):
-			walk(-1)
-		case m.field.Submitted():
-			if s.Highlighted >= 0 {
-				s.Chosen = s.Highlighted
+
+	scroll := ui.NewScrollState()
+	box.Children(func() {
+		// The search field: an input/30 box with its dimmed icon.
+		ui.Column().Style(style.Padding(4, 4, 0, 4), style.Width(style.Fill), style.NoShrink(true)).Children(func() {
+			ui.Row().Style(
+				style.Align(style.Center),
+				style.Height(32),
+				style.PaddingStart(8),
+				style.Width(style.Fill),
+				style.NoShrink(true),
+				style.Radius(tk.Radius),
+				style.BorderWidth(1),
+				style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input.Alpha(0.3) })),
+				style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return theme.Over(t.Popover, t.Input.Alpha(0.3)) })),
+			).Children(func() {
+				ui.Icon(search).Style(
+					style.FontSize(16),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+					style.Opacity(0.5),
+					style.NoShrink(true),
+				)
+				field := ui.TextInputBase(s.Query)
+				field.Style(
+					style.Height(20),
+					style.PaddingStart(6),
+					style.Grow(1),
+					style.FontSize(14),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+					style.BorderWidth(0),
+					style.BorderColor(style.Transparent),
+					style.Background(style.Transparent),
+				).FocusRing(false)
+				if p.Placeholder != "" {
+					field.Placeholder(p.Placeholder)
+					field.Label(p.Placeholder)
+				}
+				field.OnShortcut(0, ui.KeyDown, func() { walk(1) })
+				field.OnShortcut(0, ui.KeyUp, func() { walk(-1) })
+				field.OnSubmit(func() {
+					if hi := s.Highlighted.Peek(); hi >= 0 {
+						s.Chosen.Set(hi)
+						if activeMenu != nil {
+							if fn := activeMenu.actions[hi]; fn != nil {
+								fn()
+							}
+						}
+					}
+				})
+			})
+		})
+
+		list := ui.ScrollView().Style(
+			style.MaxHeight(capH),
+			style.Width(style.Fill),
+			style.Grow(1),
+			style.MinHeight(0),
+		).Scrollbars(false).TrackScroll(scroll)
+		list.Children(func() {
+			ui.Dynamic(func() {
+				q := s.Query.Get()
+				m := &menu{s: s, query: q, actions: map[int]func(){}, dialog: p.Dialog}
+				activeMenu = m
+				menus = append(menus, m)
+				groups()
+				menus = menus[:len(menus)-1]
+
+				// Highlight sync is applied outside ui.Dynamic via syncHighlight.
+
+				if m.hasEmpty && len(m.matches) == 0 {
+					ui.Row().Style(style.Justify(style.Center), style.Padding(24, 0, 24, 0), style.Width(style.Fill)).Children(func() {
+						ui.Text(m.empty).Style(
+							style.FontSize(14),
+							style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
+						)
+					})
+				}
+			})
+			syncHighlight := func() {
+				if activeMenu == nil {
+					return
+				}
+				hi := s.Highlighted.Peek()
+				if hi < 0 || !contains(activeMenu.matches, hi) {
+					if len(activeMenu.enabled) > 0 {
+						s.Highlighted.Set(activeMenu.enabled[0])
+					} else {
+						s.Highlighted.Set(-1)
+					}
+				}
 			}
-		}
-	}
-	menus = menus[:len(menus)-1]
+			ui.Current().After(0, syncHighlight)
+			ui.Watch(s.Query.Get, func(_, _ string) { syncHighlight() })
+		})
+	})
 	return box
 }
 
@@ -191,26 +264,30 @@ func contains(xs []int, x int) bool {
 
 // Group draws a labeled section of items; the whole group collapses while
 // the query filters every one of its items away, as cmdk hides it.
-func Group(c *ui.Context, label string, content func()) ui.Element {
-	tk := theme.TokensOf(c)
+func Group(label string, content func()) ui.Element {
 	m := current()
 	start := 0
 	if m != nil {
 		start = len(m.matches)
 	}
-	e := ui.Column(c).Gap(2).FillWidth().Padding(4)
+	e := ui.Column().Style(style.Gap(0), style.Width(style.Fill), style.Padding(4))
 	e.Children(func() {
 		if label != "" {
-			ui.Row(c).Padding(6, 8).FillWidth().Children(func() {
-				ui.Text(c, label).SingleLine().FontSize(12).FontWeight(500).
-					FixedLineHeight(16).TextColor(tk.MutedForeground)
+			ui.Row().Style(style.Padding(6, 8), style.Width(style.Fill)).Children(func() {
+				ui.Text(label).Style(
+					style.SingleLine(true),
+					style.FontSize(12),
+					style.FontWeight(500),
+					style.FixedLineHeight(16),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+				)
 			})
 		}
-		ui.Column(c).Gap(2).FillWidth().Children(content)
+		ui.Column().Style(style.Gap(0), style.Width(style.Fill)).Children(content)
 	})
 	if m != nil {
 		if len(m.matches) == start {
-			e.Height(0).Padding(0).Clip()
+			e.Style(style.Height(0), style.Padding(0), style.Overflow(style.Clip))
 		} else {
 			m.shown = true
 		}
@@ -220,7 +297,7 @@ func Group(c *ui.Context, label string, content func()) ui.Element {
 
 // Empty registers the note shown while nothing matches, as CommandEmpty;
 // Command draws it after the groups, only when the list is empty.
-func Empty(c *ui.Context, text string) ui.Element {
+func Empty(text string) ui.Element {
 	if m := current(); m != nil {
 		m.empty, m.hasEmpty = text, true
 	}
@@ -229,103 +306,143 @@ func Empty(c *ui.Context, text string) ui.Element {
 
 // Separator draws the hairline between groups; it hides while the groups
 // around it are filtered away.
-func Separator(c *ui.Context) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Height(1).FillWidth().MarginY(4).Background(tk.Border)
-	if m := current(); m != nil {
-		if !m.shown {
-			e.Height(0).MarginY(0)
-		}
+func Separator() ui.Element {
+	m := current()
+	if m != nil {
+		shown := m.shown
 		m.shown = false
+		if !shown {
+			return ui.Box().Style(style.Height(0), style.Margin(0))
+		}
 	}
-	return e
+	return ui.Box().Style(
+		style.Height(1),
+		style.Width(style.Fill),
+		style.Margin(0, -4, 0, -4),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
+	)
 }
 
 // Item draws one action row inside a Command; its index registers itself in
-// build order. It returns the row and whether it was chosen this frame.
-func Item(c *ui.Context, label string, p ItemProps) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
+// build order.
+func Item(label string, p ItemProps) ui.Element {
+	tk := theme.TokensOf()
 	m := current()
 	idx := 0
 	show := true
 	if m != nil {
 		idx = m.idx
 		m.idx++
-		show = matches(m.s.Query, label)
+		show = matches(m.query, label)
 		if show {
 			m.matches = append(m.matches, idx)
 			if !p.Disabled {
 				m.enabled = append(m.enabled, idx)
+				if p.OnSelect != nil {
+					m.actions[idx] = p.OnSelect
+				}
 			}
 		}
 	}
 	if !show {
-		return ui.Element{}, false
+		return ui.Element{}
 	}
-	row := ui.Row(c).AlignItems(ui.Center).Gap(8).Padding(6, 8).Radius(tk.Radius - 4).
-		FillWidth()
-	fg := tk.Foreground
-	selected := m != nil && m.s.Highlighted == idx
-	if selected {
-		row.Background(tk.Muted)
-		if m.prevHi != idx {
-			row.ScrollIntoView()
-		}
+
+	radius := tk.Radius - 4
+	if m != nil && m.dialog {
+		radius = tk.Radius
+	}
+	attrs := []style.Attr{
+		style.Align(style.Center),
+		style.Gap(8),
+		style.Padding(6, 8),
+		style.Radius(radius),
+		style.Width(style.Fill),
 	}
 	if p.Disabled {
-		row.Opacity(0.5)
+		attrs = append(attrs, style.Opacity(0.5))
 	} else {
-		row.Cursor(ui.CursorPointer)
+		attrs = append(attrs, style.Cursor(style.CursorPointer))
+		if m != nil {
+			attrs = append(attrs, style.Background(func() style.Color {
+				if m.s.Highlighted.Get() == idx {
+					return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })
+				}
+				return style.Transparent
+			}))
+		}
 	}
+	row := ui.Row().Style(attrs...)
+	if m != nil && !p.Disabled {
+		ui.Watch(func() bool { return m.s.Highlighted.Get() == idx }, func(selected, _ bool) {
+			if selected {
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
+		})
+	}
+	fg := theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })
 	row.Children(func() {
 		if p.Icon != nil {
-			ui.Icon(c, p.Icon).FontSize(16).TextColor(fg).Shrink(0)
+			ui.Icon(p.Icon).Style(style.FontSize(16), style.TextColor(fg), style.NoShrink(true))
 		}
-		ui.Text(c, label).SingleLine().FontSize(14).FixedLineHeight(20).TextColor(fg)
+		ui.Text(label).Style(style.SingleLine(true), style.FontSize(14), style.FixedLineHeight(20), style.TextColor(fg))
 		if p.Shortcut != "" {
-			ui.Row(c).Grow(1).Justify(ui.End).Children(func() {
-				ui.Text(c, p.Shortcut).SingleLine().FontSize(12).LetterSpacing(1.2).
-					FixedLineHeight(16).TextColor(tk.MutedForeground)
+			ui.Row().Style(style.Grow(1), style.Justify(style.End)).Children(func() {
+				ui.Text(p.Shortcut).Style(
+					style.SingleLine(true),
+					style.FontSize(12),
+					style.LetterSpacing(1.2),
+					style.FixedLineHeight(16),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+				)
 			})
 		}
 	})
-	chosen := false
 	if !p.Disabled && m != nil {
-		if row.Hovered() && m.s.Highlighted != idx {
-			m.s.Highlighted = idx
-			c.Invalidate()
-		}
-		if row.Clicked() {
-			m.s.Chosen = idx
-			chosen = true
-		}
+		row.OnHover(func(in bool) {
+			if in && m.s.Highlighted.Peek() != idx {
+				m.s.Highlighted.Set(idx)
+			}
+		})
+		row.OnClick(func() {
+			m.s.Chosen.Set(idx)
+			if p.OnSelect != nil {
+				p.OnSelect()
+			}
+		})
 	}
-	return row, chosen
+	return row
 }
 
 // Dialog shows the palette in a modal, as CommandDialog: a rounded panel
 // with no padding of its own around the Command.
-func Dialog(c *ui.Context, open *bool, s *State, p Props, groups func()) ui.Element {
-	tk := theme.TokensOf(c)
+func Dialog(open *ui.Signal[bool], s *State, p Props, groups func()) {
+	tk := theme.TokensOf()
 	w := p.Width
 	if w == 0 {
 		w = 448
 	}
 	p.Width = w
-	return modal.Show(c, open, 100*time.Millisecond, func(panel ui.Element, away float32) {
-		panel.Width(w).MaxWidthPercent(90).MaxHeightPercent(90).Padding(0).
-			Radius(tk.Radius+2).Clip().
-			Background(tk.Popover).
-			Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
-			Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1))
+	p.Dialog = true
+	modal.Show(open, 100*time.Millisecond, func(panel ui.Element, away func() float32) {
+		panel.Style(
+			style.Width(w),
+			style.MaxWidth(style.Percent(90)),
+			style.MaxHeight(style.Percent(90)),
+			style.Padding(0),
+			style.Radius(tk.Radius+4),
+			style.Overflow(style.Clip),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
+			style.Shadow(
+				style.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: style.RGBA(0, 0, 0, 0.1)},
+				style.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: style.RGBA(0, 0, 0, 0.1)},
+			),
+		)
 		modal.SetOpacity(panel, away)
 		modal.SetZoom(panel, away)
 		panel.Children(func() {
-			// Inside the dialog the Command loses its border and fills the
-			// capped panel; its list shrinks and scrolls. The panel keeps
-			// the shadow-md the dialog wrapper carries.
-			box := Command(c, s, p, groups)
-			box.Border(0, ui.Transparent).Radius(0).Grow(1).MinHeight(0)
+			box := Command(s, p, groups)
+			box.Style(style.BorderWidth(0), style.BorderColor(style.Transparent), style.Radius(0), style.Grow(1), style.MinHeight(0))
 		})
 	})
 }

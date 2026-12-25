@@ -1,9 +1,11 @@
 package combobox
 
 import (
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -12,18 +14,22 @@ var frameworks = []string{"Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"}
 
 type harness struct {
 	tt       *ui.Tester
-	open     bool
-	selected string
-	state    State
+	open     *ui.Signal[bool]
+	selected *ui.Signal[string]
+	state    *State
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{state: State{Highlighted: -1}}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Combobox(c, &h.selected, &h.open, &h.state, Props{
+	h := &harness{
+		open:     ui.NewSignal(false),
+		selected: ui.NewSignal(""),
+		state:    NewState(),
+	}
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Combobox(h.selected, h.open, h.state, Props{
 				Options:     frameworks,
 				Placeholder: "Select a framework",
 				Title:       "Framework",
@@ -39,11 +45,11 @@ func TestTypesInPlace(t *testing.T) {
 	if err := h.tt.Click("Framework"); err != nil {
 		t.Fatal(err)
 	}
-	if !h.open {
+	if !h.open.Peek() {
 		t.Fatal("pressing the field did not open the list")
 	}
 	h.tt.Type("nu")
-	if got := h.state.Query; got != "nu" {
+	if got := h.state.Query.Peek(); got != "nu" {
 		t.Fatalf("the field holds %q, want %q", got, "nu")
 	}
 	if !h.tt.HasText("Nuxt.js") {
@@ -66,25 +72,26 @@ func TestClickChooses(t *testing.T) {
 	if err := h.tt.Click("Remix"); err != nil {
 		t.Fatal(err)
 	}
-	if h.selected != "Remix" {
-		t.Fatalf("chose %q, want Remix", h.selected)
+	if h.selected.Peek() != "Remix" {
+		t.Fatalf("chose %q, want Remix", h.selected.Peek())
 	}
-	if h.open {
+	if h.open.Peek() {
 		t.Error("the list stays open after choosing")
 	}
-	if h.state.Query != "Remix" {
-		t.Errorf("the field holds %q, want the option chosen", h.state.Query)
+	if h.state.Query.Peek() != "Remix" {
+		t.Errorf("the field holds %q, want the option chosen", h.state.Query.Peek())
 	}
 }
 
 // Opening again shows every option, whatever the field held.
 func TestReopenShowsAll(t *testing.T) {
 	h := newHarness(t)
-	h.selected, h.state.Query = "Remix", "Remix"
+	h.selected.Set("Remix")
+	h.state.Query.Set("Remix")
 	if err := h.tt.Click("Framework"); err != nil {
 		t.Fatal(err)
 	}
-	if !h.open {
+	if !h.open.Peek() {
 		t.Fatal("pressing the field did not open the list")
 	}
 	for _, opt := range frameworks {
@@ -102,12 +109,12 @@ func TestKeysChoose(t *testing.T) {
 	}
 	h.tt.Key(0, ui.KeyDown)
 	h.tt.Key(0, ui.KeyDown)
-	if h.state.Highlighted != 1 {
-		t.Fatalf("the highlight is at %d, want 1", h.state.Highlighted)
+	if h.state.Highlighted.Peek() != 1 {
+		t.Fatalf("the highlight is at %d, want 1", h.state.Highlighted.Peek())
 	}
 	h.tt.Key(0, ui.KeyEnter)
-	if h.selected != "SvelteKit" {
-		t.Fatalf("chose %q, want SvelteKit", h.selected)
+	if h.selected.Peek() != "SvelteKit" {
+		t.Fatalf("chose %q, want SvelteKit", h.selected.Peek())
 	}
 }
 
@@ -125,13 +132,14 @@ func TestEmpty(t *testing.T) {
 
 // The clear button empties the choice.
 func TestClear(t *testing.T) {
-	selected := "Remix"
-	open := false
-	s := State{Highlighted: -1, Query: selected}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Combobox(c, &selected, &open, &s, Props{
+	selected := ui.NewSignal("Remix")
+	open := ui.NewSignal(false)
+	s := NewState()
+	s.Query.Set("Remix")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Combobox(selected, open, s, Props{
 				Options: frameworks, Title: "Framework", ShowClear: true,
 			})
 		})
@@ -139,20 +147,20 @@ func TestClear(t *testing.T) {
 	if err := tt.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
-	if selected != "" || s.Query != "" {
-		t.Fatalf("clear left %q", selected)
+	if selected.Peek() != "" || s.Query.Peek() != "" {
+		t.Fatalf("clear left %q", selected.Peek())
 	}
 }
 
 // Multiple toggles chips without closing the list.
 func TestMultipleChips(t *testing.T) {
-	selected := []string{"Next.js"}
-	open := false
-	s := State{Highlighted: -1}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Multiple(c, &selected, &open, &s, Props{
+	selected := ui.NewSignalFunc([]string{"Next.js"}, slices.Equal)
+	open := ui.NewSignal(false)
+	s := NewState()
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			Multiple(selected, open, s, Props{
 				Options: frameworks, Title: "Frameworks",
 			})
 		})
@@ -160,23 +168,23 @@ func TestMultipleChips(t *testing.T) {
 	if err := tt.Click("Frameworks"); err != nil {
 		t.Fatal(err)
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("pressing the chips field did not open")
 	}
 	if err := tt.Click("Astro"); err != nil {
 		t.Fatal(err)
 	}
-	if len(selected) != 2 || selected[1] != "Astro" {
-		t.Fatalf("selected=%v, want Next.js and Astro", selected)
+	if got := selected.Peek(); len(got) != 2 || got[1] != "Astro" {
+		t.Fatalf("selected=%v, want Next.js and Astro", got)
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("choosing closed the multi list")
 	}
 	if err := tt.Click("Remove Next.js"); err != nil {
 		t.Fatal(err)
 	}
-	if len(selected) != 1 || selected[0] != "Astro" {
-		t.Fatalf("chip remove left %v", selected)
+	if got := selected.Peek(); len(got) != 1 || got[0] != "Astro" {
+		t.Fatalf("chip remove left %v", got)
 	}
 }
 
@@ -186,17 +194,17 @@ func TestLongListScrolls(t *testing.T) {
 	for i := range opts {
 		opts[i] = "Option " + string(rune('A'+i/26)) + string(rune('a'+i%26))
 	}
-	selected := ""
-	open := true
-	s := State{Highlighted: -1}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Combobox(c, &selected, &open, &s, Props{Options: opts, Title: "Long"})
+	selected := ui.NewSignal("")
+	open := ui.NewSignal(true)
+	s := NewState()
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			Combobox(selected, open, s, Props{Options: opts, Title: "Long"})
 		})
 	}, 400, 420)
 	before := tt.Image()
-	tt.Wheel(200, 200, 0, 120)
+	tt.Scroll(ui.Point{X: 200, Y: 200}, 0, 120)
 	tt.Advance(time.Second)
 	after := tt.Image()
 	changed := 0
@@ -217,13 +225,13 @@ func TestLongListScrolls(t *testing.T) {
 
 // Groups list their labels and the highlight walks across groups.
 func TestGroups(t *testing.T) {
-	selected := ""
-	open := false
-	s := State{Highlighted: -1}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Combobox(c, &selected, &open, &s, Props{
+	selected := ui.NewSignal("")
+	open := ui.NewSignal(false)
+	s := NewState()
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			Combobox(selected, open, s, Props{
 				Groups: []Group{
 					{Label: "Americas", Options: []string{"New York", "Chicago"}},
 					{Label: "Europe", Options: []string{"London", "Paris"}},
@@ -244,7 +252,7 @@ func TestGroups(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if selected != "London" {
-		t.Fatalf("chose %q, want London across the group boundary", selected)
+	if selected.Peek() != "London" {
+		t.Fatalf("chose %q, want London across the group boundary", selected.Peek())
 	}
 }

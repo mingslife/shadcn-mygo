@@ -5,6 +5,7 @@ package pagination
 import (
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	btn "github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/components/direction"
@@ -33,35 +34,35 @@ var (
 
 // Root draws the centered pagination bar, as Pagination's nav: build Content
 // inside.
-func Root(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Center().Gap(2).Role(ui.RoleNavigation)
+func Root(content func()) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(2)).Role(ui.RoleNavigation)
 	e.Label("Pagination")
 	e.Children(content)
 	return e
 }
 
 // Content lays the items in a row, gap 2, as PaginationContent.
-func Content(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).AlignItems(ui.Center).Gap(2).Shrink(0)
+func Content(content func()) ui.Element {
+	e := ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true))
 	e.Children(content)
 	return e
 }
 
 // Item wraps one entry of the trail, as PaginationItem.
-func Item(c *ui.Context, content func()) ui.Element {
-	e := ui.Row(c).Shrink(0)
+func Item(content func()) ui.Element {
+	e := ui.Row().Style(s.NoShrink(true))
 	e.Children(content)
 	return e
 }
 
 // Link draws one page link, as PaginationLink: a ghost icon button, outlined
 // and marked current when Active.
-func Link(c *ui.Context, label string, p LinkProps) ui.Element {
+func Link(label string, p LinkProps) ui.Element {
 	variant := btn.Ghost
 	if p.Active {
 		variant = btn.Outline
 	}
-	e := btn.Button(c, label, btn.ButtonProps{
+	e := btn.Button(label, btn.ButtonProps{
 		Variant: variant, Size: btn.SizeIcon, Href: p.Href, Title: label,
 	})
 	if p.Active {
@@ -73,87 +74,117 @@ func Link(c *ui.Context, label string, p LinkProps) ui.Element {
 // Previous draws the previous-page control with its chevron and label, as
 // PaginationPrevious; an empty text uses "Previous". Its chevron mirrors in
 // RTL.
-func Previous(c *ui.Context, text string) ui.Element {
-	return previous(c, text, false)
+func Previous(text string) ui.Element {
+	return previous(text, false)
 }
 
-func previous(c *ui.Context, text string, disabled bool) ui.Element {
+func previous(text string, disabled bool) ui.Element {
 	if text == "" {
 		text = "Previous"
 	}
 	icon := chevronLeft
-	if direction.RTL(c) {
+	if direction.RTL() {
 		icon = chevronRight
 	}
-	// pl-1.5 overrides the icon's side padding, as cn-pagination-previous.
-	return btn.Button(c, text, btn.ButtonProps{
-		Variant: btn.Ghost, Size: btn.SizeDefault, Icon: icon,
-		Disabled: disabled, Title: "Go to previous page",
-	}).PaddingStart(6)
+	return step(text, icon, false, disabled)
 }
 
 // Next draws the next-page control with its label and chevron, as
 // PaginationNext; an empty text uses "Next". Its chevron mirrors in RTL.
-func Next(c *ui.Context, text string) ui.Element {
-	return next(c, text, false)
+func Next(text string) ui.Element {
+	return next(text, false)
 }
 
-func next(c *ui.Context, text string, disabled bool) ui.Element {
+func next(text string, disabled bool) ui.Element {
 	if text == "" {
 		text = "Next"
 	}
 	icon := chevronRight
-	if direction.RTL(c) {
+	if direction.RTL() {
 		icon = chevronLeft
 	}
-	// pr-1.5 overrides the icon's side padding, as cn-pagination-next.
-	return btn.Button(c, text, btn.ButtonProps{
-		Variant: btn.Ghost, Size: btn.SizeDefault, Icon: icon, IconEnd: true,
-		Disabled: disabled, Title: "Go to next page",
-	}).PaddingEnd(6)
+	return step(text, icon, true, disabled)
 }
 
-// Ellipsis draws the ellipsis between page links, as PaginationEllipsis: a
-// 32 box with the dots, hidden from assistive technology.
-func Ellipsis(c *ui.Context) ui.Element {
-	e := ui.Row(c).Size(32, 32).Center().AccessHidden(true)
+// step tracks the window width so the label follows the sm breakpoint on resize.
+func step(text string, icon *ui.SVG, end, disabled bool) ui.Element {
+	title := "Go to previous page"
+	if end {
+		title = "Go to next page"
+	}
+	e := btn.Button("", btn.ButtonProps{
+		Variant: btn.Ghost, Size: btn.SizeDefault, Disabled: disabled, Title: title,
+	})
+	if end {
+		e.Style(s.PaddingEnd(6))
+	} else {
+		e.Style(s.PaddingStart(6))
+	}
+	c := ui.Current()
 	e.Children(func() {
-		ui.Icon(c, more).FontSize(16).TextColor(theme.TokensOf(c).Foreground)
+		ui.Dynamic(func() {
+			showText := c.Size().Get().Width >= 640
+			if !end {
+				ui.Icon(icon).Style(s.FontSize(16))
+			}
+			if showText {
+				ui.Text(text).Style(s.SingleLine(true))
+			}
+			if end {
+				ui.Icon(icon).Style(s.FontSize(16))
+			}
+		})
 	})
 	return e
 }
 
-// Pagination draws the pages of count, marking page (1-based) current, and
-// writes the page clicked into *page. It composes Root, Content, Item, Link,
-// Previous, Next and Ellipsis the way the docs' example does.
-func Pagination(c *ui.Context, page *int, count int, p Props) ui.Element {
+// Ellipsis draws the ellipsis between page links, as PaginationEllipsis: a
+// 32 box with the dots, hidden from assistive technology.
+func Ellipsis() ui.Element {
+	e := ui.Row().Style(s.Width(32), s.Height(32), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
+	e.Children(func() {
+		ui.Icon(more).Style(s.FontSize(16), s.TextColor(theme.TokensOf().Foreground))
+	})
+	return e
+}
+
+// Pagination draws the pages of count, marking the page (1-based) current,
+// and writes the page clicked into page. It composes Root, Content, Item,
+// Link, Previous, Next and Ellipsis the way the docs' example does.
+func Pagination(page *ui.Signal[int], count int, p Props) ui.Element {
 	siblings := p.Siblings
 	if siblings <= 0 {
 		siblings = 1
 	}
-	return Root(c, func() {
-		Content(c, func() {
-			Item(c, func() {
-				if b := previous(c, "Previous", *page <= 1); b.Clicked() {
-					*page--
-				}
-			})
-			for _, n := range trail(*page, count, siblings) {
-				n := n
-				Item(c, func() {
-					if n == 0 {
-						Ellipsis(c)
-						return
-					}
-					if b := Link(c, strconv.Itoa(n), LinkProps{Active: n == *page}); b.Clicked() {
-						*page = n
-					}
+	return Root(func() {
+		Content(func() {
+			ui.Dynamic(func() {
+				cur := page.Get()
+				Item(func() {
+					prev := previous("Previous", cur <= 1)
+					prev.OnClick(func() {
+						page.Update(func(n int) int { return max(1, n-1) })
+					})
 				})
-			}
-			Item(c, func() {
-				if b := next(c, "Next", *page >= count); b.Clicked() {
-					*page++
+				for _, n := range trail(cur, count, siblings) {
+					n := n
+					Item(func() {
+						if n == 0 {
+							Ellipsis()
+							return
+						}
+						link := Link(strconv.Itoa(n), LinkProps{Active: n == cur})
+						if link.Valid() && n != cur {
+							link.OnClick(func() { page.Set(n) })
+						}
+					})
 				}
+				Item(func() {
+					nxt := next("Next", cur >= count)
+					nxt.OnClick(func() {
+						page.Update(func(n int) int { return min(count, n+1) })
+					})
+				})
 			})
 		})
 	})

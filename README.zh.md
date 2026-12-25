@@ -11,16 +11,16 @@
 ## 特性
 
 - **65 个组件**，覆盖 shadcn/ui 的表单、展示、导航、浮层与布局基础件。
-- **即时模式 API**：组件就是普通 Go 函数，接收 `*ui.Context`、Props struct 和指向你状态的指针；事件是对返回元素的逐帧查询（`Clicked()`、`Hovered()`、`Pressed()`、`Focused()`）。
+- **信号式 API**：组件就是返回 `ui.Element` 的普通 Go 函数。状态保存在 `ui.Signal`（`ui.NewSignal`）中，事件用回调（`.OnClick`）注册，样式用 `github.com/egoist/mygo/style` 的声明式属性设置。
 - **两种导入方式**：可以用统一门面包 `components` 一次导入全部组件，也可以按需导入单个组件包并使用短别名。
-- **语义主题 token**：`theme` 把 shadcn 的 OKLCH CSS 变量转换为 `ui.Color`；明暗两套 token 自动跟随系统外观。
+- **语义主题 token**：`theme` 把 shadcn 的 OKLCH CSS 变量转换为 `s.Color`；明暗两套 token 自动跟随系统外观。
 - **像素级测试**：大多数组件都有基于 `ui.Tester` 的渲染测试，覆盖布局、颜色与交互。
 - **MyGo 能跑的地方都能用**：macOS、Linux、Windows、iOS、Android，以及通过 WebAssembly 运行在浏览器中。
 
 ## 环境要求
 
 - Go **1.27.3** 及以上
-- [MyGo](https://github.com/egoist/mygo) **v0.11.1**（作为依赖自动引入）
+- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.14**（作为依赖自动引入）
 
 ## 安装
 
@@ -37,43 +37,43 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-type app struct {
-	enabled bool
-	name    string
-}
+var (
+	enabled = ui.NewSignal(true)
+	name    = ui.NewSignal("")
+)
 
-func (a *app) view(c *ui.Context) {
-	theme.Apply(c)
+func view() {
+	theme.Apply()
 
-	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
-		components.Card(c, func() {
-			components.CardHeader(c, "Notifications", "Choose how you want to be notified.")
-			components.CardContent(c, func() {
-				ui.Column(c).Gap(12).Children(func() {
-					components.Input(c, &a.name, components.InputProps{Placeholder: "Your name"})
-					components.Switch(c, &a.enabled, components.SwitchProps{Title: "Enable notifications"})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
+		components.Card(func() {
+			components.CardHeader("Notifications", "Choose how you want to be notified.")
+			components.CardContent(func() {
+				ui.Column().Style(s.Gap(12)).Children(func() {
+					components.Input(name, components.InputProps{Placeholder: "Your name"})
+					components.Switch(enabled, components.SwitchProps{Title: "Enable notifications"})
 				})
 			})
-			components.CardFooter(c, func() {
-				if components.Button(c, "Save", components.ButtonProps{}).Clicked() {
-					log.Println("saved for", a.name)
-				}
+			components.CardFooter(func() {
+				components.Button("Save", components.ButtonProps{}).OnClick(func() {
+					log.Println("saved for", name.Get())
+				})
 			})
 		})
 	})
 }
 
 func main() {
-	a := &app{enabled: true}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:   "shadcn-mygo",
-			Content: ui.View(a.view),
+			Content: ui.View(view),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -91,7 +91,7 @@ func main() {
 ```go
 import "github.com/mingslife/shadcn-mygo/components"
 
-components.Button(c, "Save", components.ButtonProps{
+components.Button("Save", components.ButtonProps{
 	Variant: components.ButtonOutline,
 	Size:    components.ButtonSizeSM,
 })
@@ -108,46 +108,49 @@ import (
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-func view(c *ui.Context) {
-	theme.Apply(c)
-	btn.Button(c, "Save", btn.ButtonProps{Variant: btn.Outline, Size: btn.SizeSM})
+func view() {
+	theme.Apply()
+	btn.Button("Save", btn.ButtonProps{Variant: btn.Outline, Size: btn.SizeSM})
 }
 ```
 
 ## 状态与事件
 
-MyGo 是即时模式：组件内部不保存状态。状态放在你自己的 struct 或变量中，需要编辑值的控件（输入框、复选框、开关、滑块、选择器等）传入指针，事件则在每一帧查询返回的元素：
+状态保存在信号里。需要编辑值的控件接收 `*ui.Signal`（`ui.NewSignal`）并写入它，读取该信号的视图部分会随变化更新；事件用回调注册：
 
 ```go
-type form struct {
-	email      string
-	agree      bool
-	submitting bool
-}
+var (
+	email      = ui.NewSignal("")
+	agree      = ui.NewSignal(false)
+	submitting = ui.NewSignal(false)
+)
 
-func (f *form) view(c *ui.Context) {
-	theme.Apply(c)
-	tk := theme.TokensOf(c)
+func form() {
+	theme.Apply()
+	tk := theme.TokensOf()
 
-	ui.Column(c).Fill().Padding(24).Gap(12).Children(func() {
-		components.Label(c, "Email", components.LabelProps{})
-		components.Input(c, &f.email, components.InputProps{Placeholder: "m@example.com"})
+	ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12), s.Background(tk.Background)).Children(func() {
+		components.Label("Email", components.LabelProps{})
+		components.Input(email, components.InputProps{Placeholder: "m@example.com"})
 
-		components.CheckboxWithLabel(c, &f.agree, "I agree to the terms", components.CheckboxProps{Title: "Agree"})
+		components.CheckboxWithLabel(agree, "I agree to the terms", components.CheckboxProps{Title: "Agree"})
 
-		button := components.Button(c, "Continue", components.ButtonProps{
-			Disabled: !f.agree || f.submitting,
+		// ui.Dynamic 会在它读取的信号变化时重建这一部分。
+		ui.Dynamic(func() {
+			components.Button("Continue", components.ButtonProps{
+				Disabled: !agree.Get() || submitting.Get(),
+			}).OnClick(func() {
+				submitting.Set(true)
+			})
 		})
-		if button.Clicked() {
-			f.submitting = true
-		}
-	}).Background(tk.Background)
+	})
 }
 ```
 
 注意：
 
-- 在每个视图顶部调用一次 `theme.Apply(c)`；组件通过 `theme.TokensOf(c)` 读取当前生效的 token。
+- 在每个视图顶部调用一次 `theme.Apply()`；组件通过 `theme.TokensOf()` 读取当前生效的 token。
+- 用 `ui.Dynamic`、`ui.Show`、`ui.For` 根据信号派生界面；读取值用 `.Get()`（不订阅用 `.Peek()`）。
 - 为控件设置 `Title`（或提供可见标签），保证辅助技术能识别它们。
 - 暗色模式跟随系统外观；可用 `mygo.Theme.SetSource(mygo.ThemeDark)`、`mygo.ThemeLight` 或 `mygo.ThemeSystem` 强制指定。
 
@@ -156,10 +159,10 @@ func (f *form) view(c *ui.Context) {
 Token 与 shadcn/ui 的语义变量一一对应——`Background`、`Foreground`、`Primary`、`Secondary`、`Muted`、`Accent`、`Destructive`、`Border`、`Input`、`Ring`、`Sidebar`、`Chart`（5 色）以及 `Radius`：
 
 ```go
-tk := theme.TokensOf(c)
+tk := theme.TokensOf()
 
-ui.Column(c).Fill().Background(tk.Background).Children(func() {
-	ui.Text(c, "Hello").TextColor(tk.Foreground)
+ui.Column().Style(s.Width(s.Fill), s.Background(tk.Background)).Children(func() {
+	ui.Text("Hello").Style(s.TextColor(tk.Foreground))
 })
 ```
 

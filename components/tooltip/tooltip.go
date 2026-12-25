@@ -5,7 +5,9 @@ package tooltip
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -25,118 +27,104 @@ const arrow = 5 // half-width of the arrow triangle
 // focus (the theme's TooltipDelay makes it show at once). It goes above the
 // anchor, or below where there is no room; the arrow follows the side the
 // layout chose. Give anchor a Description for assistive technology.
-func Tooltip(c *ui.Context, anchor ui.Element, text string) ui.Element {
-	return TooltipSide(c, anchor, text, SideTop)
+func Tooltip(anchor ui.Element, text string) ui.Element {
+	return TooltipSide(anchor, text, SideTop)
 }
 
 // TooltipWith is Tooltip with custom content, for a tip that mixes text with
 // a key cap or an icon; build the content inside content.
-func TooltipWith(c *ui.Context, anchor ui.Element, content func()) ui.Element {
-	return TooltipWithSide(c, anchor, SideTop, content)
+func TooltipWith(anchor ui.Element, content func()) ui.Element {
+	return TooltipWithSideText(anchor, SideTop, " ", content)
+}
+
+// TooltipWithText is TooltipWith with the text assistive technology reads for
+// the anchor and the tip.
+func TooltipWithText(anchor ui.Element, text string, content func()) ui.Element {
+	return TooltipWithSideText(anchor, SideTop, text, content)
 }
 
 // TooltipSide is Tooltip on the preferred side; it flips if the opposite
 // side fits better. Give anchor a Description for assistive technology.
-func TooltipSide(c *ui.Context, anchor ui.Element, text string, side Side) ui.Element {
-	return TooltipWithSide(c, anchor, side, func() { ui.Text(c, text).SingleLine() })
+func TooltipSide(anchor ui.Element, text string, side Side) ui.Element {
+	return TooltipWithSideText(anchor, side, text, func() { ui.Text(text).Style(s.SingleLine(true)) })
 }
 
 // TooltipWithSide is TooltipSide with custom content. The tooltip itself is
 // not read by screen readers; describe its content on the anchor.
-func TooltipWithSide(c *ui.Context, anchor ui.Element, side Side, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	at, self, motion := sidePlacement(side)
-	return ui.TooltipBase(c, anchor, func(tip ui.Element) {
-		transition := ui.ElementTransition{
-			Duration:     150 * time.Millisecond,
-			Ease:         ui.CubicBezier(0.16, 1, 0.3, 1),
-			Enter:        &motion,
-			Exit:         &motion,
+func TooltipWithSide(anchor ui.Element, side Side, content func()) ui.Element {
+	return TooltipWithSideText(anchor, side, " ", content)
+}
+
+// TooltipWithSideText is TooltipWithSide with the text the tip reads for the
+// anchor, which the tip shows while it is non-empty.
+func TooltipWithSideText(anchor ui.Element, side Side, text string, content func()) ui.Element {
+	tk := theme.TokensOf()
+	rtl := direction.RTL()
+	uiSide, motion := sidePlacement(side)
+	anchor.TooltipPlacement(ui.Placement{Side: uiSide, Align: s.Center, Offset: arrow + 4})
+	ui.TooltipBase(anchor, text, func(tip ui.Element) {
+		if rtl {
+			tip.Direction(ui.RightToLeft)
+		}
+		transition := &ui.Transition{
+			Animation:    ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.CubicBezier(0.16, 1, 0.3, 1)},
+			Colors:       true,
+			Opacity:      true,
+			Pose:         true,
 			ExitDuration: 100 * time.Millisecond,
+			Flip:         true,
 		}
-		tip.AttachTo(anchor, at, self).AttachedOrigin().
-			Padding(6, 12).Radius(tk.Radius - 2).
-			Background(tk.Primary).TextColor(tk.PrimaryForeground).FontSize(12).
-			Transition(transition)
-		// AttachTo mirrors the margin when it flips the placement.
-		switch self {
-		case ui.AnchorTop:
-			tip.Margin(arrow+4, 0, 0, 0)
-		case ui.AnchorRight:
-			tip.Margin(0, arrow+4, 0, 0)
-		case ui.AnchorLeft:
-			tip.Margin(0, 0, 0, arrow+4)
-		default:
-			tip.Margin(0, 0, arrow+4, 0)
+		fg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Primary })
+		ink := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.PrimaryForeground })
+		attrs := []s.Attr{
+			s.Padding(6, 12), s.Radius(tk.Radius - 2),
+			s.Background(fg), s.TextColor(ink), s.FontSize(12),
+			ui.Animate(transition),
+			s.Enter(s.Opacity(0), s.Scale(0.95), s.X(motion.x), s.Y(motion.y)),
+			s.Exit(s.Opacity(0), s.Scale(0.95), s.X(motion.x), s.Y(motion.y)),
 		}
+		tip.Style(attrs...)
 		tip.Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(content)
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(content)
 		})
-		// DrawOver runs after layout with this frame's anchors (Draw sees
-		// the last frame's, unset on the first). The Exit copy replays it
-		// in a later pass, so reach the tip through a Handle bound each
-		// build, never the captured element.
-		var ref ui.Handle
-		own := self
-		anchorBounds := anchor.Bounds()
-		var offsetX, offsetY float32
-		haveOffset := false
-		tip.Bind(&ref)
+		// Draw the arrow after layout, pointing back at the anchor from the
+		// side the tip went to.
 		tip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			cur := c.Resolve(ref)
-			if cur.Valid() {
-				_, own = cur.AttachedAnchors()
-				layout := cur.LayoutBounds()
-				if anchorBounds.W > 0 && anchorBounds.H > 0 && layout.W > 0 && layout.H > 0 {
-					offsetX = anchorBounds.X + anchorBounds.W/2 - layout.X
-					offsetY = anchorBounds.Y + anchorBounds.H/2 - layout.Y
-					haveOffset = true
-				}
-			}
+			own := tip.AttachedPlacement().Side
 			var path ui.Path
 			cx := r.X + r.W/2
 			cy := r.Y + r.H/2
-			// DrawOver can paint into a local animation layer, so translate
-			// the window-space offset into the current drawing's box.
-			if haveOffset {
-				inset := float32(arrow) + max(tk.Radius-2, 0)
-				insetX, insetY := min(inset, r.W/2), min(inset, r.H/2)
-				cx = r.X + max(insetX, min(offsetX, r.W-insetX))
-				cy = r.Y + max(insetY, min(offsetY, r.H-insetY))
-			}
 			switch own {
-			case ui.AnchorBottom: // tip above the anchor: arrow points down
+			case ui.SideTop: // tip above the anchor: arrow points down
 				path.MoveTo(cx-arrow, r.Y+r.H-1).LineTo(cx+arrow, r.Y+r.H-1).LineTo(cx, r.Y+r.H+arrow)
-			case ui.AnchorTop: // tip below: arrow points up
+			case ui.SideBottom: // tip below: arrow points up
 				path.MoveTo(cx-arrow, r.Y+1).LineTo(cx+arrow, r.Y+1).LineTo(cx, r.Y-arrow)
-			case ui.AnchorRight: // tip left: arrow points right
+			case ui.SideLeft: // tip left: arrow points right
 				path.MoveTo(r.X+r.W-1, cy-arrow).LineTo(r.X+r.W-1, cy+arrow).LineTo(r.X+r.W+arrow, cy)
-			case ui.AnchorLeft: // tip right: arrow points left
+			case ui.SideRight: // tip right: arrow points left
 				path.MoveTo(r.X+1, cy-arrow).LineTo(r.X+1, cy+arrow).LineTo(r.X-arrow, cy)
 			default:
 				return
 			}
-			p.FillPath(path.Close(), tk.Primary)
+			p.FillPath(path.Close(), fg)
 		})
 	})
+	return anchor
 }
 
-// sidePlacement returns the requested attachment and motion towards the
-// anchor; Motion.Flip mirrors the latter when the layout flips sides.
-func sidePlacement(side Side) (ui.Anchor, ui.Anchor, ui.Motion) {
-	m := ui.Motion{Opacity: 0, Scale: 0.95, Flip: true}
+type motion struct{ x, y float32 }
+
+// sidePlacement returns the preferred side and the motion the tip enters and
+// leaves with: from the anchor's side.
+func sidePlacement(side Side) (ui.Side, motion) {
 	switch side {
 	case SideBottom:
-		m.Y = -8
-		return ui.AnchorBottom, ui.AnchorTop, m
+		return ui.SideBottom, motion{y: -8}
 	case SideLeft:
-		m.X = 8
-		return ui.AnchorLeft, ui.AnchorRight, m
+		return ui.SideLeft, motion{x: 8}
 	case SideRight:
-		m.X = -8
-		return ui.AnchorRight, ui.AnchorLeft, m
+		return ui.SideRight, motion{x: -8}
 	default:
-		m.Y = 8
-		return ui.AnchorTop, ui.AnchorBottom, m
+		return ui.SideTop, motion{y: 8}
 	}
 }

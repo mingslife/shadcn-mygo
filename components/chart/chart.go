@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -15,7 +16,7 @@ import (
 // Series is one named run of values, one per label.
 type Series struct {
 	Label  string
-	Color  ui.Color
+	Color  style.Color
 	Values []float64
 }
 
@@ -23,7 +24,7 @@ type Series struct {
 type Slice struct {
 	Label string
 	Value float64
-	Color ui.Color
+	Color style.Color
 }
 
 // Props configures the plot, the chart parts brought in one at a time as
@@ -86,22 +87,22 @@ func tick(v float64) string {
 }
 
 // xLabels draws the labels under the plot, one per band.
-func xLabels(c *ui.Context, labels []string, p Props, tk *theme.Tokens) {
-	row := ui.Row(c).FillWidth().PaddingTop(8)
+func xLabels(labels []string, p Props, tk *theme.Tokens) {
+	row := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0, 0, 0))
 	row.Children(func() {
 		for _, l := range labels {
 			if p.Tick != nil {
 				l = p.Tick(l)
 			}
 			l := l
-			cell := ui.Column(c).Grow(1).Center()
+			cell := ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center))
 			cell.Children(func() {
 				if l != "" {
 					// A zero-width centered row lets a tick wider than its
 					// band overflow evenly, as Recharts' spaced ticks,
 					// instead of ellipsizing to the cell.
-					ui.Row(c).Width(0).Justify(ui.Center).Children(func() {
-						ui.Text(c, l).SingleLine().Shrink(0).FontSize(12).TextColor(tk.MutedForeground)
+					ui.Row().Style(style.Width(0), style.Justify(style.Center)).Children(func() {
+						ui.Text(l).Style(style.SingleLine(true), style.NoShrink(true), style.FontSize(12), style.TextColor(tk.MutedForeground))
 					})
 				}
 			})
@@ -125,33 +126,56 @@ func barGroup(bandW float32, n int) (groupW, barW, gap float32) {
 }
 
 // Bar draws grouped vertical bars: one band per label, one bar per series.
-func Bar(c *ui.Context, labels []string, series []Series, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func Bar(labels []string, series []Series, p Props) ui.Element {
+	tk := theme.TokensOf()
 	h := plotHeight(p)
 	top := domainTop(series)
-	e := ui.Column(c).Gap(0).FillWidth()
+	e := ui.Column().Style(style.Gap(0), style.Width(style.Fill))
 	e.Children(func() {
-		row := ui.Row(c).Gap(0).FillWidth()
+		row := ui.Row().Style(style.Gap(0), style.Width(style.Fill))
 		row.Children(func() {
-			plot := ui.Box(c).Height(h).Grow(1).MinWidth(0)
-			hover, hoverY := -1, float32(0)
-			if p.Tooltip && plot.Hovered() {
-				x, y, _ := plot.PointerPosition()
-				b := plot.Bounds()
-				if b.W > 0 {
-					band := int(x / (b.W / float32(len(labels))))
-					if band >= 0 && band < len(labels) {
-						hover, hoverY = band, y
+			plot := ui.Box().Style(style.Height(h), style.Grow(1), style.MinWidth(0))
+			hover := ui.NewSignal(-1)
+			tipX, tipY := ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
+			if p.Tooltip {
+				plot.OnPointerMove(func(x, y float32) {
+					b := plot.Bounds()
+					if b.W <= 0 || len(labels) == 0 {
+						hover.Set(-1)
+						return
 					}
-				}
+					bandW := b.W / float32(len(labels))
+					band := int(x / bandW)
+					if band < 0 || band >= len(labels) {
+						hover.Set(-1)
+						return
+					}
+					left := float32(band+1)*bandW + 8
+					if left+cardW > b.W {
+						left = float32(band)*bandW - cardW - 8
+					}
+					left = max(0, left)
+					hover.Set(band)
+					tipX.Set(b.X + left)
+					tipY.Set(b.Y + max(8, y-20))
+				})
+				plot.OnHover(func(in bool) {
+					if !in {
+						hover.Set(-1)
+					}
+				})
+				ui.Effect(func() {
+					hover.Get()
+					plot.Repaint()
+				})
 			}
 			plot.Draw(func(pt *ui.Painter, r ui.Rect) {
 				if p.Grid {
 					gridLines(pt, r, tk)
 				}
 				bandW := r.W / float32(len(labels))
-				if hover >= 0 {
-					pt.Fill(ui.Rect{X: r.X + float32(hover)*bandW, Y: r.Y, W: bandW, H: r.H},
+				if band := hover.Peek(); band >= 0 {
+					pt.Fill(ui.Rect{X: r.X + float32(band)*bandW, Y: r.Y, W: bandW, H: r.H},
 						tk.Muted.Alpha(0.5), 0)
 				}
 				groupW, barW, gap := barGroup(bandW, len(series))
@@ -174,52 +198,58 @@ func Bar(c *ui.Context, labels []string, series []Series, p Props) ui.Element {
 					}
 				}
 			})
-			if hover >= 0 {
+			if p.Tooltip {
 				// The card floats in an Overlay, above everything in the
 				// window — axis labels and legends can't cover it.
-				b, label, y := plot.Bounds(), labels[hover], hoverY
-				ui.Overlay(c, func() {
-					tooltip(c, tk, label, series, hover, y, b, len(labels))
+				ui.Show(func() bool { return hover.Get() >= 0 }, func() {
+					ui.Overlay(func() {
+						tooltip(tk, labels, series, hover, tipX, tipY)
+					})
 				})
 			}
 		})
 		if p.Axis {
-			xLabels(c, labels, p, tk)
+			xLabels(labels, p, tk)
 		}
 	})
 	return e
 }
 
+const cardW = 150
+
 // tooltip floats the hovered band's card by the pointer, as
 // ChartTooltipContent: the label, then a dot, name and value per series.
-// b is the plot's window rect; the card places against it in the Overlay.
-func tooltip(c *ui.Context, tk *theme.Tokens, label string, series []Series, i int, y float32, b ui.Rect, n int) {
-	bandW := b.W / float32(max(1, n))
-	const cardW = 150
-	left := float32(i+1)*bandW + 8
-	if left+cardW > b.W {
-		left = float32(i)*bandW - cardW - 8
-	}
-	left = b.X + max(0, left)
-	top := b.Y + max(8, y-20)
-	card := ui.Column(c).Absolute().Left(left).Top(top).Width(cardW).
-		Gap(6).Padding(10, 12).
-		Radius(tk.Radius).Background(tk.Background).
-		Border(1, tk.Border).Shadow(0, 4, 6, -1, ui.RGBA(0, 0, 0, 0.1)).
-		IgnoreInput(true)
+// x and y are the card's window position, following the hovered band.
+func tooltip(tk *theme.Tokens, labels []string, series []Series, hover *ui.Signal[int], x, y *ui.Signal[float32]) {
+	card := ui.Column().Style(
+		style.Position(style.Absolute),
+		style.Left(func() float32 { return x.Get() }),
+		style.Top(func() float32 { return y.Get() }),
+		style.Width(cardW), style.Gap(6), style.Padding(10, 12), style.Radius(tk.Radius),
+		style.Background(tk.Background), style.BorderWidth(1), style.BorderColor(tk.Border),
+		style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 6, Spread: -1, Color: style.RGBA(0, 0, 0, 0.1)}),
+	).IgnoreInput(true)
 	card.Children(func() {
-		ui.Text(c, label).SingleLine().FontSize(13).FontWeight(500).TextColor(tk.Foreground)
+		ui.Text(func() string {
+			i := hover.Get()
+			if i < 0 || i >= len(labels) {
+				return ""
+			}
+			return labels[i]
+		}).Style(style.SingleLine(true), style.FontSize(13), style.FontWeight(500), style.TextColor(tk.Foreground))
 		for _, s := range series {
 			s := s
-			if i >= len(s.Values) {
-				continue
-			}
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Box(c).Size(8, 8).Radius(2).Background(s.Color)
-				ui.Text(c, s.Label).SingleLine().FontSize(12).TextColor(tk.MutedForeground)
-				ui.Row(c).Grow(1).Justify(ui.End).Children(func() {
-					ui.Text(c, tick(s.Values[i])).SingleLine().FontSize(12).
-						FontWeight(600).TextColor(tk.Foreground)
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(2), style.Background(s.Color))
+				ui.Text(s.Label).Style(style.SingleLine(true), style.FontSize(12), style.TextColor(tk.MutedForeground))
+				ui.Row().Style(style.Grow(1), style.Justify(style.End)).Children(func() {
+					ui.Text(func() string {
+						i := hover.Get()
+						if i < 0 || i >= len(s.Values) {
+							return ""
+						}
+						return tick(s.Values[i])
+					}).Style(style.SingleLine(true), style.FontSize(12), style.FontWeight(600), style.TextColor(tk.Foreground))
 				})
 			})
 		}
@@ -227,15 +257,15 @@ func tooltip(c *ui.Context, tk *theme.Tokens, label string, series []Series, i i
 }
 
 // Area draws each series as a line over a gradient fill to the axis.
-func Area(c *ui.Context, labels []string, series []Series, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func Area(labels []string, series []Series, p Props) ui.Element {
+	tk := theme.TokensOf()
 	h := plotHeight(p)
 	top := domainTop(series)
-	e := ui.Column(c).Gap(0).FillWidth()
+	e := ui.Column().Style(style.Gap(0), style.Width(style.Fill))
 	e.Children(func() {
-		row := ui.Row(c).Gap(0).FillWidth()
+		row := ui.Row().Style(style.Gap(0), style.Width(style.Fill))
 		row.Children(func() {
-			plot := ui.Box(c).Height(h).Grow(1).MinWidth(0)
+			plot := ui.Box().Style(style.Height(h), style.Grow(1), style.MinWidth(0))
 			plot.Draw(func(pt *ui.Painter, r ui.Rect) {
 				if p.Grid {
 					gridLines(pt, r, tk)
@@ -269,7 +299,7 @@ func Area(c *ui.Context, labels []string, series []Series, p Props) ui.Element {
 			})
 		})
 		if p.Axis {
-			xLabels(c, labels, p, tk)
+			xLabels(labels, p, tk)
 		}
 	})
 	return e
@@ -277,13 +307,13 @@ func Area(c *ui.Context, labels []string, series []Series, p Props) ui.Element {
 
 // Donut draws the shares as a ring 200 wide, with centerTitle and centerSub
 // in its hole.
-func Donut(c *ui.Context, slices []Slice, centerTitle, centerSub string) ui.Element {
-	tk := theme.TokensOf(c)
+func Donut(slices []Slice, centerTitle, centerSub string) ui.Element {
+	tk := theme.TokensOf()
 	total := 0.0
 	for _, s := range slices {
 		total += s.Value
 	}
-	e := ui.Box(c).Size(200, 200).Shrink(0)
+	e := ui.Box().Style(style.Width(200), style.Height(200), style.NoShrink(true))
 	e.Draw(func(pt *ui.Painter, r ui.Rect) {
 		var stops []ui.GradientStop
 		at := float32(0)
@@ -298,28 +328,25 @@ func Donut(c *ui.Context, slices []Slice, centerTitle, centerSub string) ui.Elem
 		pt.Fill(inner, tk.Background, 999)
 	})
 	e.Children(func() {
-		col := ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-			Center().Gap(0).IgnoreInput(true)
+		col := ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(0)).IgnoreInput(true)
 		col.Children(func() {
-			ui.Text(c, centerTitle).SingleLine().FontSize(24).FontWeight(700).
-				TextColor(tk.Foreground)
-			ui.Text(c, centerSub).SingleLine().FontSize(12).
-				TextColor(tk.MutedForeground)
+			ui.Text(centerTitle).Style(style.SingleLine(true), style.FontSize(24), style.FontWeight(700), style.TextColor(tk.Foreground))
+			ui.Text(centerSub).Style(style.SingleLine(true), style.FontSize(12), style.TextColor(tk.MutedForeground))
 		})
 	})
 	return e
 }
 
 // Legend draws the series' dots and names on a centered row.
-func Legend(c *ui.Context, series []Series) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).Center().Gap(16).PaddingTop(8)
+func Legend(series []Series) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Row().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(16), style.Padding(8, 0, 0, 0))
 	e.Children(func() {
 		for _, s := range series {
 			s := s
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Box(c).Size(8, 8).Radius(2).Background(s.Color)
-				ui.Text(c, s.Label).SingleLine().FontSize(12).TextColor(tk.Foreground)
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(2), style.Background(s.Color))
+				ui.Text(s.Label).Style(style.SingleLine(true), style.FontSize(12), style.TextColor(tk.Foreground))
 			})
 		}
 	})

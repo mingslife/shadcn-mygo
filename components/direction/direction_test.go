@@ -3,6 +3,7 @@ package direction
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -11,20 +12,20 @@ import (
 // direction, and the elements inside read it.
 func TestProvider(t *testing.T) {
 	seen := ui.LeftToRight
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			// Row 1: the window's own direction.
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, "left")
-				ui.Text(c, "right")
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Text("left")
+				ui.Text("right")
 			})
 			// Row 2: right to left, in the same window.
-			Provider(c, RightToLeft, func() {
-				seen = Of(c)
-				ui.Row(c).Gap(8).FillWidth().Children(func() {
-					ui.Text(c, "first")
-					ui.Text(c, "second")
+			Provider(RightToLeft, func() {
+				seen = Of()
+				ui.Row().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
+					ui.Text("first")
+					ui.Text("second")
 				})
 			})
 		})
@@ -46,15 +47,15 @@ func TestProvider(t *testing.T) {
 
 // Outside a provider, the elements go the window's way.
 func TestWindowDirection(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			if RTL(c) {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			if RTL() {
 				t.Error("the window is right to left by default")
 			}
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, "a")
-				ui.Text(c, "b")
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Text("a")
+				ui.Text("b")
 			})
 		})
 	}, 400, 200)

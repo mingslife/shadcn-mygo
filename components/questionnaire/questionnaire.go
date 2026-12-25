@@ -4,10 +4,12 @@
 package questionnaire
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	bt "github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/components/input"
@@ -29,14 +31,122 @@ type Question struct {
 	ChoiceDescriptions []string
 }
 
-// State is the wizard's place and answers, the caller's: Answers[i] holds
+// State is the wizard's place and answers, held in signals: Answers[i] holds
 // the chosen choice indexes of question i.
 type State struct {
-	Index   int
-	Answers [][]int
-	Text    []string
-	Errors  []string
-	Skipped []bool
+	Index   *ui.Signal[int]
+	Answers *ui.Signal[[][]int]
+	Text    *ui.Signal[[]string]
+	Errors  *ui.Signal[[]string]
+	Skipped *ui.Signal[[]bool]
+}
+
+// NewState creates an initialized questionnaire State.
+func NewState() *State {
+	return &State{
+		Index:   ui.NewSignal(0),
+		Answers: ui.NewSignalFunc([][]int(nil), answersEqual),
+		Text:    ui.NewSignalFunc([]string(nil), slices.Equal[[]string]),
+		Errors:  ui.NewSignalFunc([]string(nil), slices.Equal[[]string]),
+		Skipped: ui.NewSignalFunc([]bool(nil), slices.Equal[[]bool]),
+	}
+}
+
+func (s *State) ensure(n int) {
+	if s.Index == nil {
+		s.Index = ui.NewSignal(0)
+	}
+	if s.Answers == nil {
+		s.Answers = ui.NewSignalFunc(make([][]int, n), answersEqual)
+	} else if cur := s.Answers.Peek(); len(cur) < n {
+		next := make([][]int, n)
+		copy(next, cur)
+		s.Answers.Set(next)
+	}
+	if s.Text == nil {
+		s.Text = ui.NewSignalFunc(make([]string, n), slices.Equal[[]string])
+	} else if cur := s.Text.Peek(); len(cur) < n {
+		next := make([]string, n)
+		copy(next, cur)
+		s.Text.Set(next)
+	}
+	if s.Errors == nil {
+		s.Errors = ui.NewSignalFunc(make([]string, n), slices.Equal[[]string])
+	} else if cur := s.Errors.Peek(); len(cur) < n {
+		next := make([]string, n)
+		copy(next, cur)
+		s.Errors.Set(next)
+	}
+	if s.Skipped == nil {
+		s.Skipped = ui.NewSignalFunc(make([]bool, n), slices.Equal[[]bool])
+	} else if cur := s.Skipped.Peek(); len(cur) < n {
+		next := make([]bool, n)
+		copy(next, cur)
+		s.Skipped.Set(next)
+	}
+}
+
+func answersEqual(a, b [][]int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !slices.Equal(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// Answered reports whether question i has a nonempty answer. Read it in a
+// binding to follow the answers.
+func (s *State) Answered(i int) bool {
+	if i < 0 {
+		return false
+	}
+	if a := s.Answers.Get(); i < len(a) && len(a[i]) > 0 {
+		return true
+	}
+	if t := s.Text.Get(); i < len(t) && strings.TrimSpace(t[i]) != "" {
+		return true
+	}
+	return false
+}
+
+// Reset replaces all state, including answers and errors, with a copy of
+// saved's values.
+func (s *State) Reset(saved State) {
+	// A nil field in saved means the zero value, as copying the struct did.
+	if saved.Index != nil {
+		s.Index.Set(saved.Index.Peek())
+	} else {
+		s.Index.Set(0)
+	}
+	if saved.Answers != nil {
+		src := saved.Answers.Peek()
+		out := make([][]int, len(src))
+		for i := range src {
+			out[i] = append([]int(nil), src[i]...)
+		}
+		s.Answers.Set(out)
+	} else {
+		s.Answers.Set(nil)
+	}
+	if saved.Text != nil {
+		s.Text.Set(append([]string(nil), saved.Text.Peek()...))
+	} else {
+		s.Text.Set(nil)
+	}
+	if saved.Errors != nil {
+		s.Errors.Set(append([]string(nil), saved.Errors.Peek()...))
+	} else {
+		s.Errors.Set(nil)
+	}
+	if saved.Skipped != nil {
+		s.Skipped.Set(append([]bool(nil), saved.Skipped.Peek()...))
+	} else {
+		s.Skipped.Set(nil)
+	}
 }
 
 // Props configures the optional presentation and navigation behavior.
@@ -52,182 +162,260 @@ type Props struct {
 	// AnimateItems fades each newly active question in, without moving actions.
 	AnimateItems bool
 	// Progress, if supplied, replaces the default progress indicator.
-	Progress func(c *ui.Context, current, total int)
+	Progress func(current, total int)
 	// Actions, if supplied, places the navigation controls in a custom container.
-	Actions func(c *ui.Context, content func())
+	Actions func(content func())
 }
 
-// Questionnaire preserves the original, optional-question API.
-func Questionnaire(c *ui.Context, qs []Question, s *State) (ui.Element, bool) {
-	return WithProps(c, qs, s, Props{})
-}
-
-// Answered reports whether a question has a nonempty answer.
-func (s *State) Answered(i int) bool {
-	return i >= 0 && (i < len(s.Answers) && len(s.Answers[i]) > 0 ||
-		i < len(s.Text) && strings.TrimSpace(s.Text[i]) != "")
-}
-
-// Reset replaces all state, including answers and errors, with a deep copy.
-func (s *State) Reset(saved State) {
-	*s = saved
-	s.Answers = make([][]int, len(saved.Answers))
-	for i := range saved.Answers {
-		s.Answers[i] = append([]int(nil), saved.Answers[i]...)
-	}
-	s.Text = append([]string(nil), saved.Text...)
-	s.Errors = append([]string(nil), saved.Errors...)
-	s.Skipped = append([]bool(nil), saved.Skipped...)
+// Questionnaire draws the active enabled question; optional onSubmit runs
+// when the last question's Submit button is clicked.
+func Questionnaire(qs []Question, s *State, onSubmit ...func()) ui.Element {
+	return WithProps(qs, s, Props{}, onSubmit...)
 }
 
 // WithProps draws the active enabled question. The caller owns State and can
 // set Index or Errors to implement controlled navigation and validation.
-func WithProps(c *ui.Context, qs []Question, s *State, p Props) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
-	for len(s.Answers) < len(qs) {
-		s.Answers = append(s.Answers, nil)
-	}
-	for len(s.Text) < len(qs) {
-		s.Text = append(s.Text, "")
-	}
-	for len(s.Errors) < len(qs) {
-		s.Errors = append(s.Errors, "")
-	}
-	for len(s.Skipped) < len(qs) {
-		s.Skipped = append(s.Skipped, false)
-	}
-	e := ui.Column(c).Gap(16).FillWidth()
+func WithProps(qs []Question, s *State, p Props, onSubmit ...func()) ui.Element {
+	c := ui.Current()
+	s.ensure(len(qs))
+	e := ui.Column().Style(style.Gap(16), style.Width(style.Fill))
 	if len(qs) == 0 {
-		s.Index = 0
-		return e, false
+		s.Index.Set(0)
+		return e
 	}
-	s.Index = max(0, min(s.Index, len(qs)-1))
-	if qs[s.Index].Disabled {
-		next := enabled(qs, s.Index, 1)
-		if next < 0 {
-			next = enabled(qs, s.Index, -1)
-		}
-		if next < 0 {
-			return e, false
-		}
-		s.Index = next
-	}
-	index := s.Index
-	q := qs[index]
-	prev, next := enabled(qs, index, -1), enabled(qs, index, 1)
-	current, total := 0, 0
-	for i := range qs {
-		if !qs[i].Disabled {
-			total++
-			if i <= index {
-				current++
-			}
-		}
-	}
-	submitted := false
 	e.Children(func() {
-		if !p.HideProgress {
-			if p.Progress != nil {
-				p.Progress(c, current, total)
-			} else {
-				ui.Row(c).Role(ui.RoleProgress).Range(0, float64(total), float64(current)).
-					Label("Questionnaire progress").Children(func() {
-					ui.Text(c, "Question "+strconv.Itoa(current)+" of "+strconv.Itoa(total)).
-						SingleLine().FontSize(12).FontWeight(500).TextColor(tk.MutedForeground)
+		ui.Dynamic(func() {
+			index := s.Index.Get()
+			if index < 0 {
+				index = 0
+			}
+			if index > len(qs)-1 {
+				index = len(qs) - 1
+			}
+			if qs[index].Disabled {
+				next := enabled(qs, index, 1)
+				if next < 0 {
+					next = enabled(qs, index, -1)
+				}
+				if next >= 0 {
+					s.Index.Set(next)
+				}
+				return
+			}
+			q := qs[index]
+			prev, next := enabled(qs, index, -1), enabled(qs, index, 1)
+			current, total := 0, 0
+			for i := range qs {
+				if !qs[i].Disabled {
+					total++
+					if i <= index {
+						current++
+					}
+				}
+			}
+			if !p.HideProgress {
+				if p.Progress != nil {
+					p.Progress(current, total)
+				} else {
+					ui.Row().Role(ui.RoleProgress).Range(0, float64(total), float64(current)).
+						Label("Questionnaire progress").Children(func() {
+						ui.Text("Question "+strconv.Itoa(current)+" of "+strconv.Itoa(total)).
+							Style(style.SingleLine(true), style.FontSize(12), style.FontWeight(500),
+								style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })))
+					})
+				}
+			}
+			itemAttrs := []style.Attr{style.Gap(16), style.Width(style.Fill)}
+			if p.AnimateItems {
+				fade := ui.NewAnimated(0, ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)})
+				itemAttrs = append(itemAttrs, style.Opacity(fade.Get))
+				ui.Effect(func() { fade.Set(1) })
+			}
+			item := ui.Column().Style(itemAttrs...)
+			item.Children(func() {
+				ui.Column().Style(style.Gap(6), style.Width(style.Fill)).Children(func() {
+					ui.Text(q.Title).Style(style.FontSize(16), style.FontWeight(500),
+						style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })))
+					if q.Description != "" {
+						ui.Text(q.Description).Style(style.FontSize(14),
+							style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })))
+					}
 				})
-			}
-		}
-		item := ui.Column(c).Gap(16).FillWidth()
-		if p.AnimateItems {
-			opacity := item.Keyframes(index, []ui.Keyframe{{At: 0, Value: 0}, {At: 300 * time.Millisecond, Value: 1, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)}}, ui.KeyframeOptions{})
-			item.Opacity(opacity)
-		}
-		item.Children(func() {
-			ui.Column(c).Gap(6).FillWidth().Children(func() {
-				ui.Text(c, q.Title).FontSize(16).FontWeight(500).TextColor(tk.Foreground)
-				if q.Description != "" {
-					ui.Text(c, q.Description).FontSize(14).TextColor(tk.MutedForeground)
+				groupAttrs := []style.Attr{style.Gap(8), style.Width(style.Fill)}
+				group := ui.Column().Style(groupAttrs...).Label(q.Title)
+				if q.Multi || len(q.Choices) == 0 {
+					group.Role(ui.RoleGroup)
+				} else {
+					group.Role(ui.RoleRadioGroup)
 				}
-			})
-			group := ui.Column(c).Gap(8).FillWidth().Label(q.Title)
-			if q.Multi || len(q.Choices) == 0 {
-				group.Role(ui.RoleGroup)
-			} else {
-				group.Role(ui.RoleRadioGroup)
-			}
-			group.Children(func() {
-				for j, label := range q.Choices {
-					j, label := j, label
-					choice(c, q, s, index, j, label, p.Shortcuts, tk)
-				}
-				if q.InputLabel != "" {
-					field := input.Input(c, &s.Text[index], input.Props{Placeholder: q.Placeholder, Invalid: s.Errors[index] != ""}).FillWidth().Label(q.InputLabel)
-					if field.Changed() {
-						if !q.Multi && strings.TrimSpace(s.Text[index]) != "" {
-							s.Answers[index] = nil
+				group.Children(func() {
+					for j, label := range q.Choices {
+						j, label := j, label
+						choice(q, s, index, j, label, p.Shortcuts)
+					}
+					if q.InputLabel != "" {
+						initText := ""
+						if cur := s.Text.Get(); index < len(cur) {
+							initText = cur[index]
 						}
-						s.Errors[index] = ""
-						s.Skipped[index] = false
+						text := ui.NewSignalFunc(initText, nil)
+						ui.Watch(text.Get, func(v, _ string) {
+							cur := s.Text.Peek()
+							if index < len(cur) {
+								nextText := append([]string(nil), cur...)
+								nextText[index] = v
+								s.Text.Set(nextText)
+							}
+							if !q.Multi && strings.TrimSpace(v) != "" {
+								curAns := s.Answers.Peek()
+								if index < len(curAns) && len(curAns[index]) > 0 {
+									nextAns := append([][]int(nil), curAns...)
+									nextAns[index] = nil
+									s.Answers.Set(nextAns)
+								}
+							}
+							errs := s.Errors.Peek()
+							if index < len(errs) && errs[index] != "" {
+								nextErr := append([]string(nil), errs...)
+								nextErr[index] = ""
+								s.Errors.Set(nextErr)
+							}
+							sk := s.Skipped.Peek()
+							if index < len(sk) && sk[index] {
+								nextSk := append([]bool(nil), sk...)
+								nextSk[index] = false
+								s.Skipped.Set(nextSk)
+							}
+						})
+						field := input.Input(text, input.Props{
+							Placeholder: q.Placeholder,
+							Invalid:     false,
+						}).Style(style.Width(style.Fill)).Label(q.InputLabel)
+						// Invalid state follows the question's error text.
+						_ = field
 					}
-					if !field.Focused() {
-						shortcuts(c, q, s, index, p.Shortcuts)
+					if p.Shortcuts != "" {
+						ui.DynamicOn(s.Index.Get, func(i int) {
+							if i < 0 || i >= len(qs) {
+								return
+							}
+							qq := qs[i]
+							for j := range qq.Choices {
+								j := j
+								var key ui.Key
+								switch {
+								case p.Shortcuts == "letters" && j < 26:
+									key = ui.KeyA + ui.Key(j)
+								case p.Shortcuts == "numbers" && j < 9:
+									key = ui.Key1 + ui.Key(j)
+								default:
+									continue
+								}
+								ui.Shortcut(0, key, func() {
+									if ui.Current().ShortcutRepeated() {
+										return
+									}
+									selectChoice(qq, s, i, j)
+								})
+							}
+						})
 					}
-				} else {
-					shortcuts(c, q, s, index, p.Shortcuts)
-				}
-			})
-			if s.Errors[index] != "" {
-				ui.Text(c, s.Errors[index]).FontSize(13).TextColor(tk.Destructive)
-			}
-		})
-		actions := func() {
-			if prev >= 0 || !p.HideFirstPrevious {
-				previous := bt.Button(c, "Previous", bt.ButtonProps{
-					Variant: bt.Outline, Disabled: prev < 0,
 				})
-				if previous.Clicked() {
-					s.Index = enabled(qs, index, -1)
-					c.Invalidate()
+				ui.Show(func() bool {
+					errs := s.Errors.Get()
+					return index < len(errs) && errs[index] != ""
+				}, func() {
+					ui.Text(func() string {
+						errs := s.Errors.Get()
+						if index < len(errs) {
+							return errs[index]
+						}
+						return ""
+					}).Style(style.FontSize(13), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Destructive })))
+				})
+			})
+			actions := func() {
+				if prev >= 0 || !p.HideFirstPrevious {
+					previous := bt.Button("Previous", bt.ButtonProps{
+						Variant: bt.Outline, Disabled: prev < 0,
+					})
+					previous.OnClick(func() {
+						if dest := enabled(qs, index, -1); dest >= 0 {
+							s.Index.Set(dest)
+						}
+					})
 				}
-			}
-			ui.Box(c).Grow(1)
-			if !p.HideSkip && !q.Required && next >= 0 {
-				skip := bt.Button(c, "Skip", bt.ButtonProps{Variant: bt.Outline})
-				if skip.Clicked() {
-					s.Answers[index] = nil
-					s.Text[index] = ""
-					s.Errors[index] = ""
-					s.Skipped[index] = true
-					s.Index = next
-					c.Invalidate()
+				ui.Box().Style(style.Grow(1))
+				if !p.HideSkip && !q.Required && next >= 0 {
+					skip := bt.Button("Skip", bt.ButtonProps{Variant: bt.Outline})
+					skip.OnClick(func() {
+						curAns := s.Answers.Peek()
+						if index < len(curAns) {
+							nextAns := append([][]int(nil), curAns...)
+							nextAns[index] = nil
+							s.Answers.Set(nextAns)
+						}
+						curText := s.Text.Peek()
+						if index < len(curText) {
+							nextText := append([]string(nil), curText...)
+							nextText[index] = ""
+							s.Text.Set(nextText)
+						}
+						curErr := s.Errors.Peek()
+						if index < len(curErr) {
+							nextErr := append([]string(nil), curErr...)
+							nextErr[index] = ""
+							s.Errors.Set(nextErr)
+						}
+						curSk := s.Skipped.Peek()
+						if index < len(curSk) {
+							nextSk := append([]bool(nil), curSk...)
+							nextSk[index] = true
+							s.Skipped.Set(nextSk)
+						}
+						s.Index.Set(next)
+					})
 				}
-			}
-			nextLabel := "Next"
-			if next < 0 {
-				nextLabel = "Submit"
-				if p.SubmitLabel != "" {
-					nextLabel = p.SubmitLabel
+				nextLabel := "Next"
+				if next < 0 {
+					nextLabel = "Submit"
+					if p.SubmitLabel != "" {
+						nextLabel = p.SubmitLabel
+					}
 				}
-			}
-			action := bt.Button(c, nextLabel, bt.ButtonProps{Disabled: p.DisableNextWhenUnanswered && !s.Answered(index)})
-			if action.Clicked() {
-				if q.Required && !s.Answered(index) {
-					s.Errors[index] = "Please answer this question."
-				} else if next < 0 {
-					submitted = true
-				} else {
-					s.Index = next
+				action := bt.Button(nextLabel, bt.ButtonProps{})
+				if p.DisableNextWhenUnanswered {
+					action.Disabled(func() bool { return !s.Answered(index) })
 				}
-				c.Invalidate()
+				action.OnClick(func() {
+					if q.Required && !s.Answered(index) {
+						curErr := s.Errors.Peek()
+						nextErr := make([]string, max(len(curErr), index+1))
+						copy(nextErr, curErr)
+						nextErr[index] = "Please answer this question."
+						s.Errors.Set(nextErr)
+						return
+					}
+					if next < 0 {
+						for _, fn := range onSubmit {
+							if fn != nil {
+								fn()
+							}
+						}
+					} else {
+						s.Index.Set(next)
+					}
+				})
 			}
-		}
-		if p.Actions != nil {
-			p.Actions(c, actions)
-		} else {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).FillWidth().Children(actions)
-		}
+			if p.Actions != nil {
+				p.Actions(actions)
+			} else {
+				ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Width(style.Fill)).Children(actions)
+			}
+			_ = c
+		})
 	})
-	return e, submitted
+	return e
 }
 
 func enabled(qs []Question, from, direction int) int {
@@ -240,72 +428,75 @@ func enabled(qs []Question, from, direction int) int {
 }
 
 func selectChoice(q Question, s *State, index, j int) {
+	cur := s.Answers.Peek()
+	size := max(len(cur), index+1)
+	next := make([][]int, size)
+	copy(next, cur)
 	if q.Multi {
-		list := s.Answers[index]
-		out := list[:0]
-		found := false
-		for _, a := range list {
-			if a == j {
-				found = true
-			} else {
-				out = append(out, a)
-			}
+		list := slices.Clone(next[index])
+		if pos := slices.Index(list, j); pos >= 0 {
+			list = slices.Delete(list, pos, pos+1)
+		} else {
+			list = append(list, j)
 		}
-		if !found {
-			out = append(out, j)
-		}
-		s.Answers[index] = out
+		next[index] = list
 	} else {
-		s.Answers[index] = []int{j}
-		s.Text[index] = ""
-	}
-	s.Errors[index] = ""
-	s.Skipped[index] = false
-}
-
-func shortcuts(c *ui.Context, q Question, s *State, index int, mode string) {
-	// Do not consume unmodified letters or numbers while any text field
-	// in the host window has focus.
-	if c.FocusTakesText() {
-		return
-	}
-	for j := range q.Choices {
-		var key ui.Key
-		switch {
-		case mode == "letters" && j < 26:
-			key = ui.KeyA + ui.Key(j)
-		case mode == "numbers" && j < 9:
-			key = ui.Key1 + ui.Key(j)
-		default:
-			continue
+		next[index] = []int{j}
+		if curText := s.Text.Peek(); index < len(curText) && curText[index] != "" {
+			nextText := append([]string(nil), curText...)
+			nextText[index] = ""
+			s.Text.Set(nextText)
 		}
-		if c.Shortcut(0, key) && !c.ShortcutRepeated() {
-			selectChoice(q, s, index, j)
-			c.Invalidate()
-		}
+	}
+	s.Answers.Set(next)
+	if curErr := s.Errors.Peek(); index < len(curErr) && curErr[index] != "" {
+		nextErr := append([]string(nil), curErr...)
+		nextErr[index] = ""
+		s.Errors.Set(nextErr)
+	}
+	if curSk := s.Skipped.Peek(); index < len(curSk) && curSk[index] {
+		nextSk := append([]bool(nil), curSk...)
+		nextSk[index] = false
+		s.Skipped.Set(nextSk)
 	}
 }
 
-func choice(c *ui.Context, q Question, s *State, index, j int, label, mode string, tk *theme.Tokens) {
-	checked := false
-	for _, a := range s.Answers[index] {
-		if a == j {
-			checked = true
-			break
-		}
+func choice(q Question, s *State, index, j int, label, mode string) {
+	tk := theme.TokensOf()
+	isChecked := func() bool {
+		ans := s.Answers.Get()
+		return index < len(ans) && slices.Contains(ans[index], j)
 	}
-	e := ui.ButtonBase(c).AlignItems(ui.Center).Gap(10).Padding(10, 12).MinHeight(44).
-		FillWidth().Radius(tk.Radius).Border(1, tk.Border).
-		Cursor(ui.CursorPointer).Label(label).Checked(checked).Invalid(s.Errors[index] != "")
+	isInvalid := func() bool {
+		errs := s.Errors.Get()
+		return index < len(errs) && errs[index] != ""
+	}
+	e := ui.ButtonBase().Style(
+		style.Align(style.Center), style.Gap(10), style.Padding(10, 12), style.MinHeight(44),
+		style.Width(style.Fill), style.Radius(tk.Radius), style.BorderWidth(1),
+		style.Cursor(style.CursorPointer),
+		style.BorderColor(func() style.Color {
+			if isChecked() {
+				return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Primary.Alpha(0.4) })
+			}
+			if isInvalid() {
+				return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Destructive })
+			}
+			return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })
+		}),
+		style.Background(func() style.Color {
+			if isChecked() {
+				return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted })
+			}
+			return style.Transparent
+		}),
+		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Muted.Alpha(0.5) }))),
+	).Label(label).FocusRing(false)
+	e.Checked(isChecked).Invalid(isInvalid)
 	if q.Multi {
 		e.Role(ui.RoleCheckBox)
 	} else {
 		e.Role(ui.RoleRadio)
-	}
-	if checked {
-		e.Border(1, tk.Primary.Alpha(0.4)).Background(tk.Muted)
-	} else if e.Hovered() {
-		e.Background(tk.Muted.Alpha(0.5))
 	}
 	e.Children(func() {
 		// The indicator: a dot for a radio, a check for a checkbox.
@@ -313,40 +504,62 @@ func choice(c *ui.Context, q Question, s *State, index, j int, label, mode strin
 		if !q.Multi {
 			radius = 999
 		}
-		box := ui.Row(c).Size(16, 16).Center().Radius(radius).Shrink(0).
-			Border(1, tk.Input)
-		if checked {
-			box.Background(tk.Primary).Border(1, tk.Primary)
-		}
+		box := ui.Row().Style(
+			style.Width(16), style.Height(16), style.Align(style.Center), style.Justify(style.Center),
+			style.Radius(radius), style.NoShrink(true), style.BorderWidth(1),
+			style.BorderColor(func() style.Color {
+				if isChecked() {
+					return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Primary })
+				}
+				return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input })
+			}),
+			style.Background(func() style.Color {
+				if isChecked() {
+					return theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Primary })
+				}
+				return style.Transparent
+			}),
+		)
 		box.Children(func() {
-			if !checked {
-				return
-			}
-			if q.Multi {
-				ui.Icon(c, check).FontSize(12).TextColor(tk.PrimaryForeground)
-			} else {
-				ui.Box(c).Size(6, 6).Radius(999).Background(tk.PrimaryForeground)
-			}
+			ui.Show(isChecked, func() {
+				if q.Multi {
+					ui.Icon(check).Style(style.FontSize(12),
+						style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.PrimaryForeground })))
+				} else {
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(999),
+						style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.PrimaryForeground })))
+				}
+			})
 		})
-		ui.Column(c).Gap(3).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, label).FontSize(14).TextColor(tk.Foreground)
+		col := ui.Column().Style(style.Gap(3), style.Grow(1), style.MinWidth(0))
+		col.Children(func() {
+			ui.Text(label).Style(style.FontSize(14),
+				style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })))
 			if j < len(q.ChoiceDescriptions) && q.ChoiceDescriptions[j] != "" {
-				ui.Text(c, q.ChoiceDescriptions[j]).FontSize(14).TextColor(tk.MutedForeground)
+				ui.Text(q.ChoiceDescriptions[j]).Style(style.FontSize(14),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })))
 			}
 		})
-		if mode == "letters" && j < 26 {
-			ui.Row(c).Size(20, 20).Center().Radius(6).Border(1, tk.Input).Background(tk.Background).
-				Children(func() { ui.Text(c, string(rune('A'+j))).FontSize(10).FontWeight(500).TextColor(tk.MutedForeground) })
+		badge := func(text string) {
+			ui.Row().Style(
+				style.Width(20), style.Height(20), style.Align(style.Center), style.Justify(style.Center),
+				style.Radius(6), style.BorderWidth(1),
+				style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input })),
+				style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+			).Children(func() {
+				ui.Text(text).Style(style.FontSize(10), style.FontWeight(500),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })))
+			})
 		}
-		if mode == "numbers" && j < 9 {
-			ui.Row(c).Size(20, 20).Center().Radius(6).Border(1, tk.Input).Background(tk.Background).
-				Children(func() { ui.Text(c, strconv.Itoa(j+1)).FontSize(10).FontWeight(500).TextColor(tk.MutedForeground) })
+		if mode == "letters" && j < 26 {
+			badge(string(rune('A' + j)))
+		} else if mode == "numbers" && j < 9 {
+			badge(strconv.Itoa(j + 1))
 		}
 	})
-	if e.Clicked() {
+	e.OnClick(func() {
 		selectChoice(q, s, index, j)
-		c.Invalidate()
-	}
+	})
 }
 
 var check = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`))

@@ -8,7 +8,9 @@
 package buttongroup
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -60,18 +62,21 @@ type Props struct {
 
 // Group opens the group's row or column; build the children inside content
 // in the order of p.Items.
-func Group(c *ui.Context, p Props, content func()) ui.Element {
-	g := ui.Row(c)
+func Group(p Props, content func()) ui.Element {
+	var g ui.Element
 	if p.Orientation == Vertical {
-		g = ui.Column(c)
+		g = ui.Column()
+	} else {
+		g = ui.Row()
 	}
-	g.Role(ui.RoleGroup).Shrink(0)
+	attrs := []s.Attr{s.NoShrink(true)}
 	if nested(p.Items) {
-		g.Gap(8)
+		attrs = append(attrs, s.Gap(8))
 	}
 	if p.Title != "" {
 		g.Label(p.Title)
 	}
+	g.Style(attrs...).Role(ui.RoleGroup)
 	g.Children(content)
 	return g
 }
@@ -89,7 +94,7 @@ func nested(items []Item) bool {
 // radius by position (first keeps its leading corners rounded, last its
 // trailing ones, middles are square) and the seam border width. Pass the
 // same Items and orientation given to Group.
-func StyleItem(c *ui.Context, e ui.Element, i int, orientation Orientation, items []Item) ui.Element {
+func StyleItem(e ui.Element, i int, orientation Orientation, items []Item) ui.Element {
 	if i < 0 || i >= len(items) {
 		return e
 	}
@@ -98,56 +103,66 @@ func StyleItem(c *ui.Context, e ui.Element, i int, orientation Orientation, item
 		return e
 	}
 	// The focused child paints over its neighbors, as the group's
-	// *:focus-visible:z-10 does, so its ring crosses the seam whole.
-	// Focused, not FocusVisible: a mouse-clicked text field rings too.
-	if e.Focused() {
-		e.ZIndex(10)
-	}
-	tk := theme.TokensOf(c)
-	md, lg := tk.Radius-2, tk.Radius
-	r := md
-	if it.Kind == TextItem {
-		r = lg
-	}
+	// *:focus-visible:relative *:focus-visible:z-10 does, so its ring
+	// crosses the seam whole.
+	e.Style(s.FocusVisible(s.ZIndex(10), s.Position(s.Relative)))
+	// In a group every child takes rounded-lg (in-data-[slot=button-group]
+	// on the small sizes), whatever its own size, and the group squares the
+	// seams: the outer corners are always Radius.
+	r := theme.TokensOf().Radius
+	// Radii and borders are physical, so in a horizontal RTL row the first
+	// item sits on the right and the group's logical sides flip.
+	rtl := orientation == Horizontal && direction.RTL()
 	first, last := i == 0, i == len(items)-1
+	var attrs []s.Attr
 	switch {
 	case first && last:
-		e.Radius(r)
+		attrs = append(attrs, s.Radius(r))
 	case orientation == Vertical && first:
-		e.Radius(r, r, 0, 0)
+		attrs = append(attrs, s.Radius(r, r, 0, 0))
 	case orientation == Vertical && last:
-		e.Radius(0, 0, r, r)
+		attrs = append(attrs, s.Radius(0, 0, r, r))
 	case orientation == Vertical:
-		e.Radius(0)
+		attrs = append(attrs, s.Radius(0))
+	case first && rtl:
+		attrs = append(attrs, s.Radius(0, r, r, 0))
 	case first:
-		e.Radius(r, 0, 0, r)
+		attrs = append(attrs, s.Radius(r, 0, 0, r))
+	case last && rtl:
+		attrs = append(attrs, s.Radius(r, 0, 0, r))
 	case last:
-		e.Radius(0, r, r, 0)
+		attrs = append(attrs, s.Radius(0, r, r, 0))
 	default:
-		e.Radius(0)
+		attrs = append(attrs, s.Radius(0))
 	}
 	// The seam: between two bordered children the later one drops its
 	// leading border so the pair shares one line; a borderless child next
 	// to a bordered one keeps that border as the divider.
 	if it.Bordered && i > 0 && items[i-1].Bordered && items[i-1].Kind != GroupItem {
-		if orientation == Vertical {
-			e.BorderWidth(0, 1, 1, 1)
-		} else {
-			e.BorderWidth(1, 1, 1, 0)
+		switch {
+		case orientation == Vertical:
+			attrs = append(attrs, s.BorderWidth(0, 1, 1, 1))
+		case rtl:
+			// The later item is to the left: drop its right border.
+			attrs = append(attrs, s.BorderWidth(1, 0, 1, 1))
+		default:
+			attrs = append(attrs, s.BorderWidth(1, 1, 1, 0))
 		}
 	}
-	return e
+	return e.Style(attrs...)
 }
 
 // Text draws a ButtonGroupText box with label: muted fill, border,
 // radius-lg corners, centered content. Give it the group's Item rules with
 // StyleItem.
-func Text(c *ui.Context, label string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).Center().Gap(8).PaddingX(10).
-		Radius(tk.Radius).Border(1, tk.Border).Background(tk.Muted).
-		FontSize(14).FontWeight(500).TextColor(tk.Foreground).Shrink(0)
-	e.Children(func() { ui.Text(c, label).SingleLine() })
+func Text(label string) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Row().Style(
+		s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(0, 10, 0, 10),
+		s.Radius(tk.Radius), s.BorderWidth(1), s.BorderColor(tk.Border),
+		s.Background(tk.Muted), s.FontSize(14), s.FontWeight(500), s.TextColor(tk.Foreground), s.NoShrink(true),
+	)
+	e.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
 	return e
 }
 
@@ -155,13 +170,13 @@ func Text(c *ui.Context, label string) ui.Element {
 // stretching across the group's cross axis, with a 1px margin along it.
 // Orientation names the rule's own direction: Vertical (default) divides
 // children of a horizontal group.
-func Separator(c *ui.Context, orientation Orientation) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Background(tk.Input).Role(ui.RoleSeparator).Shrink(0)
+func Separator(orientation Orientation) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Box().Style(s.Background(tk.Input), s.NoShrink(true)).Role(ui.RoleSeparator)
 	if orientation == Vertical {
-		e.Width(1).AlignSelf(ui.Stretch).MarginY(1)
+		e.Style(s.Width(1), s.AlignSelf(s.Stretch), s.Margin(1, 0, 1, 0))
 	} else {
-		e.Height(1).AlignSelf(ui.Stretch).MarginX(1)
+		e.Style(s.Height(1), s.AlignSelf(s.Stretch), s.Margin(0, 1, 0, 1))
 	}
 	return e
 }

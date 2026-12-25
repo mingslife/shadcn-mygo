@@ -4,16 +4,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-func render(t *testing.T, build func(c *ui.Context), w, h int) *ui.Tester {
+func render(t *testing.T, build func(), w, h float32) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Background(theme.TokensOf(c).Background).Children(func() {
-			build(c)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Background(theme.TokensOf().Background)).Children(func() {
+			build()
 		})
 	}, w, h)
 	tt.Advance(time.Second)
@@ -23,8 +24,8 @@ func render(t *testing.T, build func(c *ui.Context), w, h int) *ui.Tester {
 // The bar fills from the start and leaves the rest of the track in the muted
 // color.
 func TestFillAtHalf(t *testing.T) {
-	tt := render(t, func(c *ui.Context) {
-		Progress(c, 50).Width(200)
+	tt := render(t, func() {
+		Progress(50).Style(style.Width(200))
 	}, 320, 100)
 	img := tt.Image()
 	s := float32(img.Bounds().Dx()) / 320
@@ -32,8 +33,8 @@ func TestFillAtHalf(t *testing.T) {
 	// Sample a quarter in (filled) and three quarters in (empty).
 	filled := img.RGBAAt(int(150*s), y)
 	empty := img.RGBAAt(int(250*s), y)
-	gotFill := ui.RGB(filled.R, filled.G, filled.B)
-	gotEmpty := ui.RGB(empty.R, empty.G, empty.B)
+	gotFill := style.RGB(filled.R, filled.G, filled.B)
+	gotEmpty := style.RGB(empty.R, empty.G, empty.B)
 	tk := theme.Light()
 	d := func(x, y uint8) bool { v := int(x) - int(y); return v >= -3 && v <= 3 }
 	if !d(gotFill.R, tk.Primary.R) || !d(gotFill.G, tk.Primary.G) || !d(gotFill.B, tk.Primary.B) {
@@ -47,8 +48,8 @@ func TestFillAtHalf(t *testing.T) {
 // The label row sits above the track: label at the start, percentage at the
 // end.
 func TestLabelAndValue(t *testing.T) {
-	tt := render(t, func(c *ui.Context) {
-		With(c, 56, Props{Label: "Upload progress", ShowValue: true}).Width(320)
+	tt := render(t, func() {
+		With(56, Props{Label: "Upload progress", ShowValue: true}).Style(style.Width(320))
 	}, 360, 120)
 	if !tt.HasText("Upload progress") {
 		t.Fatal("label not drawn")
@@ -65,8 +66,8 @@ func TestLabelAndValue(t *testing.T) {
 
 // ValueText replaces the formatted percentage, as localized numerals do.
 func TestValueText(t *testing.T) {
-	tt := render(t, func(c *ui.Context) {
-		With(c, 56, Props{Label: "تقدم الرفع", ShowValue: true, ValueText: "٥٦%"}).Width(320)
+	tt := render(t, func() {
+		With(56, Props{Label: "تقدم الرفع", ShowValue: true, ValueText: "٥٦%"}).Style(style.Width(320))
 	}, 360, 120)
 	if !tt.HasText("٥٦%") {
 		t.Fatal("custom value text not drawn")
@@ -78,8 +79,8 @@ func TestValueText(t *testing.T) {
 
 // The track exposes its range and current value to assistive technology.
 func TestAccessibleProgress(t *testing.T) {
-	tt := render(t, func(c *ui.Context) {
-		With(c, 40, Props{Label: "Upload progress", ShowValue: true}).Width(320)
+	tt := render(t, func() {
+		With(40, Props{Label: "Upload progress", ShowValue: true}).Style(style.Width(320))
 	}, 360, 120)
 	info, ok := tt.AccessByRole(ui.RoleProgress, "Upload progress")
 	if !ok {

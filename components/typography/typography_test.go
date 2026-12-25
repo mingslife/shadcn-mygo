@@ -3,14 +3,15 @@ package typography
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 func TestParagraphLineHeight(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Children(func() { P(c, "Paragraph") })
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { P("Paragraph") })
 	}, 300, 100)
 	b, ok := tt.Find("Paragraph")
 	if !ok {
@@ -24,13 +25,13 @@ func TestParagraphLineHeight(t *testing.T) {
 func TestHeadingTightSpacing(t *testing.T) {
 	const text = "Heading spacing"
 	measure := func(heading bool) float32 {
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().AlignItems(ui.Start).Children(func() {
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start)).Children(func() {
 				if heading {
-					H1(c, text)
+					H1(text)
 				} else {
-					ui.Text(c, text).FontSize(36).FontWeight(800)
+					ui.Text(text).Style(s.FontSize(36), s.FontWeight(800))
 				}
 			})
 		}, 500, 100)

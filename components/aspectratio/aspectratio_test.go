@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -17,10 +18,10 @@ func TestKeepsRatio(t *testing.T) {
 		{9.0 / 16.0, 360 * 16 / 9.0},
 	} {
 		ratio, want := tc.ratio, tc.want
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Width(360).Children(func() {
-				Box(c, ratio, func() {})
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(360)).Children(func() {
+				Box(ratio, func() {})
 			})
 		}, 400, 800)
 		img := tt.Image()

@@ -4,6 +4,7 @@
 package togglegroup
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/toggle"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -32,22 +33,22 @@ type Props struct {
 }
 
 // groupCtx is the build-time context open groups pass to their items, as
-// ToggleGroupContext. total is the previous frame's item count, so the
-// last item of a connected strip can round its end corners.
+// ToggleGroupContext.
 type groupCtx struct {
 	p        Props
 	spacing  int
 	vertical bool
 	idx      int
-	total    *int
+	items    []ui.Element
+	hasIcon  []bool
 }
 
 var stack []*groupCtx
 
 // Group opens the group; build Items inside content. Items toggle their
 // own flags: for single selection, bind each to selected == value and set
-// selected on Changed.
-func Group(c *ui.Context, p Props, content func()) ui.Element {
+// selected on click.
+func Group(p Props, content func()) ui.Element {
 	spacing := 2
 	if p.Spacing != nil {
 		spacing = *p.Spacing
@@ -55,37 +56,37 @@ func Group(c *ui.Context, p Props, content func()) ui.Element {
 	gap := float32(spacing) * 4
 	var g ui.Element
 	if p.Orientation == Vertical {
-		g = ui.Column(c).Gap(gap)
+		g = ui.Column().Style(s.Gap(gap))
 	} else {
-		g = ui.Row(c).Gap(gap).AlignItems(ui.Center)
+		g = ui.Row().Style(s.Gap(gap), s.Align(s.Center))
 	}
-	g.Shrink(0)
-	total := ui.Local(g, "count", func() int { return 0 })
-	cx := &groupCtx{p: p, spacing: spacing, vertical: p.Orientation == Vertical, total: total}
+	g.Style(s.NoShrink(true))
+	cx := &groupCtx{p: p, spacing: spacing, vertical: p.Orientation == Vertical}
 	stack = append(stack, cx)
 	g.Children(content)
 	stack = stack[:len(stack)-1]
-	if cx.idx != *total {
-		*total = cx.idx
-		c.Invalidate()
+	if spacing == 0 {
+		for i, e := range cx.items {
+			styleConnected(e, cx, i, len(cx.items))
+		}
 	}
 	return g
 }
 
-// Item draws one toggle of the group, pressing with *on: a leading icon
+// Item draws one toggle of the group, pressing with on: a leading icon
 // and a medium-weight label, either optional.
-func Item(c *ui.Context, on *bool, label string, icon *ui.SVG) ui.Element {
+func Item(on *ui.Signal[bool], label string, icon *ui.SVG) ui.Element {
 	cx := stack[len(stack)-1]
 	fs, iconSize := float32(14), float32(16)
 	if cx.p.Size == toggle.SizeSM {
 		fs, iconSize = 12.8, 14
 	}
-	return item(c, on, icon != nil, func() {
+	return item(on, icon != nil, func() {
 		if icon != nil {
-			ui.Icon(c, icon).FontSize(iconSize)
+			ui.Icon(icon).Style(s.FontSize(iconSize), s.NoShrink(true))
 		}
 		if label != "" {
-			ui.Text(c, label).SingleLine().FontSize(fs).FontWeight(500)
+			ui.Text(label).Style(s.SingleLine(true), s.FontSize(fs), s.FontWeight(500))
 		}
 	})
 }
@@ -93,15 +94,13 @@ func Item(c *ui.Context, on *bool, label string, icon *ui.SVG) ui.Element {
 // ItemContent is Item with custom content, as a ToggleGroupItem holding
 // more than an icon and label. The group's variant and size still style
 // the button; restyle the returned element for a custom box.
-func ItemContent(c *ui.Context, on *bool, content func()) ui.Element {
-	return item(c, on, false, content)
+func ItemContent(on *ui.Signal[bool], content func()) ui.Element {
+	return item(on, false, content)
 }
 
-func item(c *ui.Context, on *bool, hasIcon bool, content func()) ui.Element {
+func item(on *ui.Signal[bool], hasIcon bool, content func()) ui.Element {
 	cx := stack[len(stack)-1]
-	i := cx.idx
-	cx.idx++
-	e := toggle.Base(c, on, toggle.Props{
+	e := toggle.Base(on, toggle.Props{
 		Variant:  cx.p.Variant,
 		Size:     cx.p.Size,
 		Disabled: cx.p.Disabled,
@@ -111,43 +110,45 @@ func item(c *ui.Context, on *bool, hasIcon bool, content func()) ui.Element {
 		if cx.p.Size == toggle.SizeSM {
 			pl = 6
 		}
-		e.PaddingStart(pl)
+		e.Style(s.PaddingStart(pl))
 	}
-	if cx.spacing == 0 {
-		styleConnected(e, cx, i, theme.TokensOf(c))
-	}
+	cx.items = append(cx.items, e)
+	cx.hasIcon = append(cx.hasIcon, hasIcon)
+	cx.idx++
 	e.Children(content)
 	return e
 }
 
 // styleConnected joins an item into the strip: square corners except the
 // strip's ends, and no seam border where the previous item's edge sits.
-func styleConnected(e ui.Element, cx *groupCtx, i int, tk *theme.Tokens) {
+func styleConnected(e ui.Element, cx *groupCtx, i, total int) {
+	tk := theme.TokensOf()
 	r := tk.Radius
 	if cx.p.Size == toggle.SizeSM {
 		r = min(tk.Radius-2, 10)
 	}
-	e.PaddingX(8)
-	first, last := i == 0, i == *cx.total-1
+	first, last := i == 0, i == total-1
+	attrs := []s.Attr{s.Padding(0, 8, 0, 8)}
 	switch {
 	case first && last:
-		e.Radius(r)
+		attrs = append(attrs, s.Radius(r))
 	case cx.vertical && first:
-		e.Radius(r, r, 0, 0)
+		attrs = append(attrs, s.Radius(r, r, 0, 0))
 	case cx.vertical && last:
-		e.Radius(0, 0, r, r)
+		attrs = append(attrs, s.Radius(0, 0, r, r))
 	case first:
-		e.Radius(r, 0, 0, r)
+		attrs = append(attrs, s.Radius(r, 0, 0, r))
 	case last:
-		e.Radius(0, r, r, 0)
+		attrs = append(attrs, s.Radius(0, r, r, 0))
 	default:
-		e.Radius(0)
+		attrs = append(attrs, s.Radius(0))
 	}
 	if cx.p.Variant == toggle.Outline && !first {
 		if cx.vertical {
-			e.BorderWidth(0, 1, 1, 1)
+			attrs = append(attrs, s.BorderWidth(0, 1, 1, 1))
 		} else {
-			e.BorderWidth(1, 1, 1, 0)
+			attrs = append(attrs, s.BorderWidth(1, 1, 1, 0))
 		}
 	}
+	e.Style(attrs...)
 }

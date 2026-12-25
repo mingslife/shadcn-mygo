@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -16,12 +17,12 @@ type harness struct {
 
 func newHarness(t *testing.T, p ButtonProps) *harness {
 	h := &harness{t: t}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			if Button(c, "Save", p).Clicked() {
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Button("Save", p).OnClick(func() {
 				h.clicked = true
-			}
+			})
 		})
 	}, 320, 200)
 	return h
@@ -36,13 +37,13 @@ func (h *harness) bounds() ui.Rect {
 	return info.Bounds
 }
 
-func (h *harness) fill() ui.Color {
+func (h *harness) fill() s.Color {
 	h.t.Helper()
 	b := h.bounds()
 	img := h.tt.Image()
 	scale := float32(img.Bounds().Dx()) / 320
 	px := img.RGBAAt(int((b.X+5)*scale), int((b.Y+b.H/2)*scale))
-	return ui.RGB(px.R, px.G, px.B)
+	return s.RGB(px.R, px.G, px.B)
 }
 
 func (h *harness) center() (float32, float32) {
@@ -50,7 +51,7 @@ func (h *harness) center() (float32, float32) {
 	return b.X + b.W/2, b.Y + b.H/2
 }
 
-func near(a, b ui.Color) bool {
+func near(a, b s.Color) bool {
 	d := func(x, y uint8) bool {
 		diff := int(x) - int(y)
 		return diff >= -2 && diff <= 2
@@ -59,20 +60,20 @@ func near(a, b ui.Color) bool {
 }
 
 // above samples the pixel d DIPs above the button's top edge.
-func (h *harness) above(d float32) ui.Color {
+func (h *harness) above(d float32) s.Color {
 	h.t.Helper()
 	b := h.bounds()
 	img := h.tt.Image()
 	scale := float32(img.Bounds().Dx()) / 320
 	px := img.RGBAAt(int((b.X+b.W/2)*scale), int((b.Y-d)*scale))
-	return ui.RGB(px.R, px.G, px.B)
+	return s.RGB(px.R, px.G, px.B)
 }
 
 func TestMouseClickDrawsNoFocusRing(t *testing.T) {
 	h := newHarness(t, ButtonProps{})
 	x, y := h.center()
-	h.tt.Move(x, y)
-	h.tt.Press(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
+	h.tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.tt.Advance(time.Second)
 	if got, want := h.above(2), theme.Light().Background; !near(got, want) {
 		t.Errorf("after click, above edge = %+v, want background %+v (no ring)", got, want)
@@ -98,7 +99,7 @@ func TestDefaultFollowsDarkAppearance(t *testing.T) {
 func TestDefaultHoverFadesTo90Percent(t *testing.T) {
 	h := newHarness(t, ButtonProps{})
 	x, y := h.center()
-	h.tt.Move(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
 	h.tt.Advance(time.Second)
 	lt := theme.Light()
 	want := theme.Over(lt.Background, lt.Primary.Alpha(0.8))
@@ -110,7 +111,7 @@ func TestDefaultHoverFadesTo90Percent(t *testing.T) {
 func TestGhostHoverPaintsAccent(t *testing.T) {
 	h := newHarness(t, ButtonProps{Variant: Ghost})
 	x, y := h.center()
-	h.tt.Move(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
 	h.tt.Advance(time.Second)
 	if got, want := h.fill(), theme.Light().Muted; !near(got, want) {
 		t.Errorf("ghost hover = %+v, want Muted %+v", got, want)
@@ -120,7 +121,7 @@ func TestGhostHoverPaintsAccent(t *testing.T) {
 func TestSecondaryHoverMixesForeground(t *testing.T) {
 	h := newHarness(t, ButtonProps{Variant: Secondary})
 	x, y := h.center()
-	h.tt.Move(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
 	h.tt.Advance(time.Second)
 	lt := theme.Light()
 	want := lt.Secondary.MixOklab(lt.Foreground, 0.05)
@@ -171,8 +172,8 @@ func TestReportsClicked(t *testing.T) {
 func TestDisabledIgnoresPress(t *testing.T) {
 	h := newHarness(t, ButtonProps{Disabled: true})
 	x, y := h.center()
-	h.tt.Move(x, y)
-	h.tt.Press(x, y)
+	h.tt.MoveTo(ui.Point{X: x, Y: y})
+	h.tt.Press(ui.Point{X: x, Y: y}, 0)
 	h.tt.Advance(time.Second)
 	if h.clicked {
 		t.Error("disabled button reported a click")

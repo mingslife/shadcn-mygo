@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -15,10 +16,10 @@ func sample(tt *ui.Tester) uint8 {
 }
 
 func TestPulseCycles(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Skeleton(c).Size(120, 40)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Skeleton().Style(s.Width(120), s.Height(40))
 		})
 	}, 320, 200)
 	full := sample(tt) // opacity 1: muted (0.97 ≈ 247)

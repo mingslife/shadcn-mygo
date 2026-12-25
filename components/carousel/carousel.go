@@ -1,13 +1,15 @@
 // Package carousel is the shadcn/ui Carousel for MyGo: a clipped viewport
 // whose slides glide between positions, with round arrow buttons stepping
-// through them — the Embla-shaped API in immediate mode.
+// through them.
 package carousel
 
 import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -15,13 +17,16 @@ import (
 type Props struct {
 	// Index is the slide (or window position) shown; the arrows keep it in
 	// range [0, n-Visible].
-	Index *int
+	Index *ui.Signal[int]
 	// Width and Height size the viewport; 0 uses 320×180.
 	Width, Height float32
 	// Visible is how many slides fit in the viewport (basis-1/N); 0 means 1.
 	Visible int
-	// Vertical glides the slides top to bottom, as orientation="vertical";
-	// the step is Height/Visible.
+	// Gap is the spacing each slide reserves on its trailing side, as the
+	// docs' CarouselContent -ml-4 / CarouselItem pl-4 pair; 0 uses 16.
+	// The step is (Width or Height + Gap) / Visible.
+	Gap float32
+	// Vertical glides the slides top to bottom, as orientation="vertical".
 	Vertical bool
 	// Loop wraps the arrows past the ends, as opts.loop.
 	Loop bool
@@ -45,6 +50,13 @@ func (p Props) visible() int {
 	return p.Visible
 }
 
+func (p Props) gap() float32 {
+	if p.Gap <= 0 {
+		return 16
+	}
+	return p.Gap
+}
+
 // positions is how many stops the arrows step through, as Embla's
 // scrollSnapList: one per slide when a slide fills the viewport.
 func positions(p Props, n int) int {
@@ -54,145 +66,204 @@ func positions(p Props, n int) int {
 	return 1
 }
 
-// drag is a viewport's swipe in progress: how far the pointer has pulled the
-// track from the shown position, and how fast it moves, for the fling.
-type drag struct {
-	active   bool
-	offset   float32
-	velocity float32
-}
-
 // Carousel draws the viewport of slides, gliding 300 ms between positions.
 // A press drags the track with the pointer, as Embla's swipe; letting go
 // snaps to the nearest position, a flick carrying it one further.
-func Carousel(c *ui.Context, p Props, slides []func()) ui.Element {
+func Carousel(p Props, slides []func()) ui.Element {
 	w, h := p.size()
 	last := positions(p, len(slides)) - 1
-	if *p.Index < 0 {
-		*p.Index = 0
+	cur := ui.NewMemo(func() int { return max(0, min(last, p.Index.Get())) })
+	// In RTL the row lays its first slide at the right, and the track moves
+	// right (+) to bring later slides in from the left.
+	rtl := !p.Vertical && direction.RTL()
+	sign := float32(-1)
+	if rtl {
+		sign = 1
 	}
-	if *p.Index > last {
-		*p.Index = last
+	e := ui.Box().Style(style.Width(w), style.Height(h), style.Position(style.Relative), style.Overflow(style.Clip), style.NoShrink(true))
+	gap := p.gap()
+	step := (w + gap) / float32(p.visible())
+	if p.Vertical {
+		step = (h + gap) / float32(p.visible())
 	}
-	e := ui.Box(c).Width(w).Height(h).Clip().Shrink(0)
-	step := w / float32(p.visible())
+	snap := ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut}
+	posOf := func(i int) float32 { return sign * float32(i) * step }
+	slide := ui.AnimateTo(func() float32 {
+		return posOf(cur.Get())
+	}, snap)
+
+	dragging := ui.NewSignal(false)
+	var start, base, lastPos float32
+	var lastT float64
+	velocity := float32(0)
+	e.OnPointer(func(ev ui.PointerEvent) {
+		pos := ev.X
+		if p.Vertical {
+			pos = ev.Y
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			dragging.Set(true)
+			start, base, lastPos, lastT, velocity = pos, slide.Peek(), pos, ev.Time, 0
+		case ui.PointerMove:
+			if !dragging.Peek() || ev.Button != 0 {
+				return
+			}
+			if dt := ev.Time - lastT; dt > 0 {
+				velocity = (pos - lastPos) / float32(dt) * 1000
+			}
+			lastPos, lastT = pos, ev.Time
+			// The track follows the pointer and cannot be pulled past its ends.
+			off := base + (pos - start)
+			if rtl {
+				off = max(0, min(float32(last)*step, off))
+			} else {
+				off = max(-float32(last)*step, min(0, off))
+			}
+			slide.Jump(off)
+		case ui.PointerRelease, ui.PointerCancel:
+			if !dragging.Peek() {
+				return
+			}
+			dragging.Set(false)
+			target := posOf(cur.Peek())
+			if ev.Kind == ui.PointerRelease {
+				// A flick (over ~300 DIP/s) carries the snap one position further.
+				projected := slide.Peek() + velocity*0.12
+				i := max(0, min(last, int(math.Round(float64(projected/(sign*step))))))
+				target = posOf(i)
+				p.Index.Set(i)
+			}
+			// Snap from where the finger let go, not from the old slide.
+			slide.Animate(target, snap)
+		}
+	})
+
 	build := ui.Row
 	if p.Vertical {
-		step = h / float32(p.visible())
 		build = ui.Column
 	}
-	st := ui.Local(e, "drag", func() drag { return drag{} })
-	if dx, dy, moved := e.Dragged(); moved {
-		delta, v := dx, 0.0
-		if p.Vertical {
-			delta = dy
-		}
-		vx, vy := e.DragVelocity()
-		v = float64(vx)
-		if p.Vertical {
-			v = float64(vy)
-		}
-		st.active = true
-		st.offset += delta
-		st.velocity = float32(v)
-		// The track cannot be pulled past its ends.
-		lo, hi := -float32(last-*p.Index)*step, float32(*p.Index)*step
-		st.offset = max(lo, min(hi, st.offset))
-	}
-	if st.active && !e.Pressed() {
-		// A flick (over ~300 DIP/s) carries the snap one position further.
-		projected := st.offset + st.velocity*0.12
-		*p.Index -= int(math.Round(float64(projected / step)))
-		*p.Index = max(0, min(last, *p.Index))
-		st.active, st.offset, st.velocity = false, 0, 0
-	}
-	target := -float32(*p.Index) * step
-	offset := target
-	if st.active {
-		offset = target + st.offset
-	} else {
-		offset = e.AnimateTo("slide", target, ui.Animation{
-			Duration: 300 * time.Millisecond,
-		})
-	}
 	e.Children(func() {
-		track := build(c).Gap(0).Absolute()
+		track := build().Style(style.Position(style.Absolute), style.Gap(0))
 		if p.Vertical {
-			track.Left(0).Top(offset)
+			track.Style(style.Left(0), style.Top(func() float32 { return slide.Get() }))
+		} else if rtl {
+			// Anchored at the right edge; sliding right by -slide brings the
+			// next (left) slide into view.
+			track.Style(style.Top(0), style.Right(func() float32 { return -slide.Get() }))
 		} else {
-			track.Left(offset).Top(0)
+			track.Style(style.Top(0), style.Left(func() float32 { return slide.Get() }))
 		}
 		track.Children(func() {
-			for _, s := range slides {
-				cell := ui.Column(c).Shrink(0)
+			for _, slideFn := range slides {
+				cell := ui.Column().Style(style.NoShrink(true))
 				if p.Vertical {
-					cell.Width(w).Height(step)
+					// The trailing gap is padding-bottom, as the item's pt/pl.
+					cell.Style(style.Width(w), style.Height(step), style.PaddingBottom(gap))
 				} else {
-					cell.Width(step).Height(h)
+					cell.Style(style.Width(step), style.Height(h), style.PaddingEnd(gap))
 				}
-				cell.Children(s)
+				cell.Children(slideFn)
 			}
 		})
 	})
 	return e
 }
 
-// Prev draws the round outline arrow stepping back; edge reports the click.
-func Prev(c *ui.Context, p Props, n int) (ui.Element, bool) {
-	return arrow(c, p, n, false)
+// Prev draws the round outline arrow stepping back.
+func Prev(p Props, n int) ui.Element {
+	return arrow(p, n, false)
 }
 
-// Next draws the round outline arrow stepping on; edge reports the click.
-func Next(c *ui.Context, p Props, n int) (ui.Element, bool) {
-	return arrow(c, p, n, true)
+// Next draws the round outline arrow stepping on.
+func Next(p Props, n int) ui.Element {
+	return arrow(p, n, true)
 }
 
-func arrow(c *ui.Context, p Props, n int, forward bool) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
+func arrow(p Props, n int, forward bool) ui.Element {
 	last := positions(p, n) - 1
-	atEdge := *p.Index <= 0
+	cur := ui.NewMemo(func() int { return max(0, min(last, p.Index.Get())) })
+	atEdge := ui.NewMemo(func() bool {
+		if p.Loop {
+			return false
+		}
+		if forward {
+			return p.Index.Get() >= last
+		}
+		return p.Index.Get() <= 0
+	})
 	label, icon := "Previous slide", chevronLeft
 	if forward {
-		atEdge = *p.Index >= last
 		label, icon = "Next slide", chevronRight
-	}
-	if p.Loop {
-		atEdge = false
 	}
 	if p.Vertical {
 		icon = chevronUp
 		if forward {
 			icon = chevronDown
 		}
-	}
-	e := ui.ButtonBase(c).Size(32, 32).Center().Radius(999).
-		Border(1, tk.Input).Background(tk.Background).
-		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label(label)
-	if e.Hovered() && !atEdge {
-		e.Background(tk.Muted)
-	}
-	if atEdge {
-		// Disabled halves the opacity itself.
-		e.Disabled(true)
-	}
-	e.Children(func() {
-		ui.Icon(c, icon).FontSize(16).TextColor(tk.Foreground)
-	})
-	if e.Clicked() && !atEdge {
+	} else if direction.RTL() {
+		// Mirrored, as cn-rtl-flip: back points right and next points left.
+		icon = chevronRight
 		if forward {
-			*p.Index++
-			if p.Loop && *p.Index > last {
-				*p.Index = 0
+			icon = chevronLeft
+		}
+	}
+	// The docs' outline icon-sm button (28 square, rounded-full): border-input,
+	// background (input/30 in dark), muted hover, disabled at half opacity.
+	e := ui.ButtonBase().Style(
+		style.Width(28), style.Height(28), style.Align(style.Center), style.Justify(style.Center),
+		style.Radius(999), style.BorderWidth(1),
+		style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Input })),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.3))
+			}
+			return t.Background
+		})),
+		style.Cursor(style.CursorPointer), style.NoShrink(true),
+		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if t.Dark {
+				return theme.Over(t.Background, t.Input.Alpha(0.5))
+			}
+			return t.Muted
+		}))),
+		style.FocusVisible(
+			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring })),
+			style.Shadow(style.BoxShadow{Spread: 3, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Ring.Alpha(0.5) })}),
+		),
+		style.Opacity(func() float64 {
+			if atEdge.Get() {
+				return 0.5
+			}
+			return 1
+		}),
+	).FocusRing(false).Label(label)
+	e.Disabled(atEdge).DimDisabled(false)
+	e.Children(func() {
+		ui.Icon(icon).Style(style.FontSize(14), style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })))
+	})
+	e.OnClick(func() {
+		if atEdge.Peek() {
+			return
+		}
+		i := cur.Peek()
+		if forward {
+			i++
+			if p.Loop && i > last {
+				i = 0
 			}
 		} else {
-			*p.Index--
-			if p.Loop && *p.Index < 0 {
-				*p.Index = last
+			i--
+			if p.Loop && i < 0 {
+				i = last
 			}
 		}
-		return e, true
-	}
-	return e, false
+		p.Index.Set(max(0, min(last, i)))
+	})
+	return e
 }
 
 var (

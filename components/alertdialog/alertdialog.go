@@ -3,6 +3,7 @@
 package alertdialog
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/internal/modal"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -17,20 +18,24 @@ type Props struct {
 	// beside the title, or above it when Small.
 	Media *ui.SVG
 	// MediaDestructive tints the media tile with the destructive color,
-	// as the docs' bg-destructive/10 text-destructive override.
+	// as the docs' bg-destructive/10 dark:bg-destructive/20 override.
 	MediaDestructive bool
+	// DescriptionContent builds the description as inline content, as
+	// shadcn's AlertDialogDescription children: a ui.RichText of runs,
+	// links included. When set, it replaces description.
+	DescriptionContent func()
 }
 
-// AlertDialog shows the confirmation while *open; actions builds the footer's
-// buttons (set *open = false on a click). It fades in and out with its
-// backdrop, as the Dialog does.
-func AlertDialog(c *ui.Context, open *bool, title, description string, actions func()) ui.Element {
-	return With(c, open, title, description, actions, Props{})
+// AlertDialog shows the confirmation while open is true; actions builds the
+// footer's buttons (call open.Set(false) on a click). It fades in and out with
+// its backdrop, as the Dialog does.
+func AlertDialog(open *ui.Signal[bool], title, description string, actions func()) {
+	With(open, title, description, actions, Props{})
 }
 
 // With is AlertDialog with Props: a smaller centered dialog, a media tile.
-func With(c *ui.Context, open *bool, title, description string, actions func(), p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func With(open *ui.Signal[bool], title, description string, actions func(), p Props) {
+	tk := theme.TokensOf()
 	width := float32(384)
 	if p.Small {
 		width = 320
@@ -40,25 +45,37 @@ func With(c *ui.Context, open *bool, title, description string, actions func(), 
 	// inside the panel, over its own background: in light mode tk.Border
 	// matches the dimmed white backdrop and vanishes, so darken it there to
 	// keep the ring's contrast.
-	border := tk.Border
-	if !tk.Dark {
-		border = theme.Over(tk.Background, tk.Foreground.Alpha(0.2))
-	}
+	border := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if !t.Dark {
+			return theme.Over(t.Background, t.Foreground.Alpha(0.2))
+		}
+		return t.Border
+	})
 	// Backdrop clicks do not dismiss an alert, as shadcn's AlertDialog;
 	// Escape still closes it, as Cancel.
-	return modal.ShowWith(c, open, 0, func(panel ui.Element, away float32) {
+	modal.ShowWith(open, 0, func(panel ui.Element, away func() float32) {
 		r := tk.Radius + 4 // rounded-xl
 		// No shadow: nova's alert-dialog content carries only ring-1, unlike
 		// the Dialog's shadow-lg.
-		panel.Width(width).MaxWidthPercent(90).Gap(16).Padding(16, 0, 0, 0).
-			Radius(r).Clip().Background(tk.Background).
-			Border(1, border).TextColor(tk.Foreground).FontSize(14)
+		panel.Style(
+			s.Width(width),
+			s.MaxWidth(s.Percent(90)),
+			s.Gap(16),
+			s.Padding(16, 0, 0, 0),
+			s.Radius(r),
+			s.Overflow(s.Clip),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
+			s.BorderWidth(1),
+			s.BorderColor(border),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			s.FontSize(14),
+		)
 		modal.SetOpacity(panel, away)
 		modal.SetZoom(panel, away)
 		panel.Label(title)
 		panel.Children(func() {
-			ui.Column(c).PaddingX(16).FillWidth().Children(func() {
-				header(c, tk, title, description, p)
+			ui.Column().Style(s.Padding(0, 16, 0, 16), s.Width(s.Fill)).Children(func() {
+				header(title, description, p)
 			})
 			if actions != nil {
 				// The footer spans the panel's full width — the panel has no
@@ -66,44 +83,61 @@ func With(c *ui.Context, open *bool, title, description string, actions func(), 
 				// its corners clipped by the panel. Small splits it into two
 				// equal halves (grid-cols-2); the default right-aligns its
 				// buttons (sm:flex-row sm:justify-end).
-				footer := ui.Row(c).Gap(8).FillWidth().Padding(16).
-					Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5))).
-					BorderWidth(1, 0, 0, 0).BorderColor(tk.Border)
-				if !p.Small {
-					footer.Justify(ui.End)
+				footerAttrs := []s.Attr{
+					s.Gap(8), s.Width(s.Fill), s.Padding(16),
+					s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return theme.Over(t.Popover, t.Muted.Alpha(0.5)) })),
+					s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
+					s.BorderWidth(1, 0, 0, 0),
 				}
+				if !p.Small {
+					footerAttrs = append(footerAttrs, s.Justify(s.End))
+				}
+				footer := ui.Row().Style(footerAttrs...)
 				footer.Children(actions)
 			}
 		})
 	}, modal.Options{KeepOnOutside: true})
 }
 
-func header(c *ui.Context, tk *theme.Tokens, title, description string, p Props) {
+func header(title, description string, p Props) {
 	text := func(centered bool) {
-		col := ui.Column(c).Gap(6).Grow(1)
+		colAttrs := []s.Attr{s.Gap(6), s.Grow(1)}
 		if centered {
-			col.AlignItems(ui.Center)
+			colAttrs = append(colAttrs, s.Align(s.Center))
 		}
+		col := ui.Column().Style(colAttrs...)
 		col.Children(func() {
 			if title != "" {
-				t := ui.Text(c, title).FontSize(16).FontWeight(500).TextColor(tk.Foreground)
-				if centered {
-					t.TextAlign(ui.Center)
+				tAttrs := []s.Attr{
+					s.FontSize(16), s.FontWeight(500), s.FixedLineHeight(24),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 				}
-			}
-			if description != "" {
-				d := ui.Text(c, description).FontSize(14).TextColor(tk.MutedForeground)
 				if centered {
-					d.TextAlign(ui.Center)
+					tAttrs = append(tAttrs, s.TextAlign(s.Center))
+				}
+				ui.Text(title).Style(tAttrs...)
+			}
+			if p.DescriptionContent != nil || description != "" {
+				dAttrs := []s.Attr{
+					s.FontSize(14), s.FixedLineHeight(20),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+				}
+				if centered {
+					dAttrs = append(dAttrs, s.TextAlign(s.Center))
+				}
+				if p.DescriptionContent != nil {
+					ui.RichText(func() { p.DescriptionContent() }).Style(dAttrs...)
+				} else {
+					ui.Text(description).Style(dAttrs...)
 				}
 			}
 		})
 	}
 	if p.Small {
 		// Centered stack: the media tile above the title.
-		ui.Column(c).Gap(6).AlignItems(ui.Center).FillWidth().Children(func() {
+		ui.Column().Style(s.Gap(6), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 			if p.Media != nil {
-				media(c, tk, p)
+				media(p)
 			}
 			text(true)
 		})
@@ -111,8 +145,8 @@ func header(c *ui.Context, tk *theme.Tokens, title, description string, p Props)
 	}
 	if p.Media != nil {
 		// The tile spans the title's and description's lines at the leading edge.
-		ui.Row(c).Gap(16).FillWidth().Children(func() {
-			media(c, tk, p)
+		ui.Row().Style(s.Gap(16), s.Width(s.Fill)).Children(func() {
+			media(p)
 			text(false)
 		})
 		return
@@ -120,13 +154,25 @@ func header(c *ui.Context, tk *theme.Tokens, title, description string, p Props)
 	text(false)
 }
 
-func media(c *ui.Context, tk *theme.Tokens, p Props) {
-	bg, fg := tk.Muted, tk.Foreground
+func media(p Props) {
+	bg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })
+	fg := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
 	if p.MediaDestructive {
-		bg = theme.Over(tk.Background, tk.Destructive.Alpha(0.1))
-		fg = tk.Destructive
+		bg = theme.Adaptive(func(t *theme.Tokens) s.Color {
+			alpha := float32(0.1)
+			if t.Dark {
+				alpha = 0.2
+			}
+			return theme.Over(t.Popover, t.Destructive.Alpha(alpha))
+		})
+		fg = theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Destructive })
 	}
-	ui.Row(c).Size(40, 40).Shrink(0).Center().Radius(tk.Radius).Background(bg).Children(func() {
-		ui.Icon(c, p.Media).FontSize(24).TextColor(fg)
+	tk := theme.TokensOf()
+	// rounded-md (tk.Radius - 2) and mb-2, as the nova media tile.
+	ui.Row().Style(
+		s.Width(40), s.Height(40), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		s.Radius(tk.Radius-2), s.Background(bg), s.MarginBottom(8),
+	).Children(func() {
+		ui.Icon(p.Media).Style(s.FontSize(24), s.TextColor(fg))
 	})
 }

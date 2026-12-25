@@ -5,6 +5,7 @@
 package direction
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,8 +22,8 @@ const (
 // is inside inherits the direction, popups attached to it included.
 //
 //	dir.Provider(c, dir.RightToLeft, func() { app.render(c) })
-func Provider(c *ui.Context, d Dir, content func()) ui.Element {
-	e := ui.Column(c).Shrink(0)
+func Provider(d Dir, content func()) ui.Element {
+	e := ui.Column().Style(s.NoShrink(true))
 	e.Direction(d)
 	e.Children(content)
 	return e
@@ -30,7 +31,10 @@ func Provider(c *ui.Context, d Dir, content func()) ui.Element {
 
 // Of returns the direction the elements built now go: the provider's around
 // them, or the window's.
-func Of(c *ui.Context) Dir { return c.Direction() }
+func Of() Dir {
+	c := ui.Current()
+	return ui.Untrack(c.Direction)
+}
 
 // RTL reports whether those elements go right to left.
-func RTL(c *ui.Context) bool { return c.Direction() == ui.RightToLeft }
+func RTL() bool { return Of() == ui.RightToLeft }

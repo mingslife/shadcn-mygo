@@ -4,6 +4,7 @@
 package field
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/label"
 	"github.com/mingslife/shadcn-mygo/theme"
@@ -47,17 +48,17 @@ type Props struct {
 // input.Input's element, which the label is bound to. Required is a visual
 // marker only, and Disabled does not disable the control: configure the
 // control itself as needed.
-func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
+func Field(p Props, control func() ui.Element) ui.Element {
 	direction := Vertical
 	if p.Horizontal {
 		direction = Horizontal
 	}
-	outer := root(c, direction)
+	outer := root(direction)
 	if p.Error != "" {
-		outer.TextColor(theme.TokensOf(c).Destructive)
+		outer.Style(s.TextColor(theme.TokensOf().Destructive))
 	}
 	if p.Horizontal && p.Description == "" && p.Error == "" {
-		outer.AlignItems(ui.Center)
+		outer.Style(s.Align(s.Center))
 	}
 	outer.Children(func() {
 		var lbl ui.Element
@@ -66,27 +67,27 @@ func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
 			if p.Required {
 				text += " *"
 			}
-			lbl = Label(c, text, p.Disabled)
+			lbl = Label(text, p.Disabled)
 			if p.Error != "" {
-				lbl.TextColor(theme.TokensOf(c).Destructive)
+				lbl.Style(s.TextColor(theme.TokensOf().Destructive))
 			}
 		}
 		var ctrl ui.Element
-		body := ui.Column(c).Gap(6).MinWidth(0)
+		body := ui.Column().Style(s.Gap(8), s.MinWidth(0))
 		if p.Horizontal {
-			body.Grow(1)
+			body.Style(s.Grow(1))
 		} else {
-			body.FillWidth()
+			body.Style(s.Width(s.Fill))
 		}
 		body.Children(func() {
-			ui.Column(c).Gap(4).FillWidth().Children(func() { ctrl = control() })
+			ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Children(func() { ctrl = control() })
 			if p.Error != "" {
-				err := Error(c, p.Error)
+				err := Error(p.Error)
 				if ctrl.Valid() {
 					ctrl.Invalid(true).ErrorMessage(err)
 				}
 			} else if p.Description != "" {
-				desc := Description(c, p.Description, p.Disabled)
+				desc := Description(p.Description, p.Disabled)
 				if ctrl.Valid() {
 					ctrl.DescribedBy(desc)
 				}
@@ -99,80 +100,80 @@ func Field(c *ui.Context, p Props, control func() ui.Element) ui.Element {
 	return outer
 }
 
-func root(c *ui.Context, orientation Orientation) ui.Element {
+func root(orientation Orientation) ui.Element {
 	if orientation == Horizontal {
-		return ui.Row(c).Gap(8).AlignItems(ui.Start).FillWidth().Role(ui.RoleGroup)
+		return ui.Row().Style(s.Gap(8), s.Align(s.Start), s.Width(s.Fill)).Role(ui.RoleGroup)
 	}
-	return ui.Column(c).Gap(6).FillWidth().Role(ui.RoleGroup)
+	return ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Role(ui.RoleGroup)
 }
 
 // Root is a composable field layout. Bind a Label to its control explicitly
 // with label.For, and associate Description or Error with the control using
 // DescribedBy or Invalid(true).ErrorMessage respectively.
-func Root(c *ui.Context, orientation Orientation, content func()) ui.Element {
-	e := root(c, orientation)
+func Root(orientation Orientation, content func()) ui.Element {
+	e := root(orientation)
 	e.Children(content)
 	return e
 }
 
 // Content groups a field's label, description or other content. In a
 // horizontal Root it takes the remaining width.
-func Content(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(4).Grow(1).MinWidth(0)
+func Content(content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0))
 	e.Children(content)
 	return e
 }
 
 // Label draws a caption. Use label.For with the returned element and control.
-func Label(c *ui.Context, text string, disabled bool) ui.Element {
-	return label.Label(c, text, label.Props{Disabled: disabled})
+func Label(text string, disabled bool) ui.Element {
+	return label.Label(text, label.Props{Disabled: disabled})
 }
 
 // Title is a visual caption, not an interactive label.
-func Title(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(14).FontWeight(500).TextColor(theme.TokensOf(c).Foreground)
+func Title(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(14), s.FontWeight(500), s.TextColor(theme.TokensOf().Foreground))
 }
 
 // Description draws helper text; it is not automatically bound in Root.
-func Description(c *ui.Context, text string, disabled bool) ui.Element {
-	e := ui.Text(c, text).FontSize(13).TextColor(theme.TokensOf(c).MutedForeground)
+func Description(text string, disabled bool) ui.Element {
+	e := ui.Text(text).Style(s.FontSize(14), s.LineHeight(1.5), s.TextColor(theme.TokensOf().MutedForeground))
 	if disabled {
-		e.Opacity(0.5)
+		e.Style(ui.LiveOpacity(0.5))
 	}
 	return e
 }
 
 // Error draws an alert for a nonempty message. An empty message draws nothing
 // and returns an invalid element.
-func Error(c *ui.Context, text string) ui.Element {
+func Error(text string) ui.Element {
 	if text == "" {
 		return ui.Element{}
 	}
-	return ui.Text(c, text).FontSize(13).TextColor(theme.TokensOf(c).Destructive).Role(ui.RoleAlert)
+	return ui.Text(text).Style(s.FontSize(14), s.TextColor(theme.TokensOf().Destructive)).Role(ui.RoleAlert)
 }
 
 // Legend draws the visual heading for a Set or other grouping.
-func Legend(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(16).FontWeight(500).TextColor(theme.TokensOf(c).Foreground)
+func Legend(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(16), s.FontWeight(500), s.TextColor(theme.TokensOf().Foreground))
 }
 
 // Separator draws a decorative rule, optionally with a centered caption.
-func Separator(c *ui.Context, text string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth()
+func Separator(text string) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Width(s.Fill))
 	e.Children(func() {
-		ui.Box(c).Height(1).Grow(1).Background(tk.Border)
+		ui.Box().Style(s.Height(1), s.Grow(1), s.Background(tk.Border))
 		if text != "" {
-			ui.Text(c, text).FontSize(13).TextColor(tk.MutedForeground)
-			ui.Box(c).Height(1).Grow(1).Background(tk.Border)
+			ui.Text(text).Style(s.FontSize(14), s.TextColor(tk.MutedForeground))
+			ui.Box().Style(s.Height(1), s.Grow(1), s.Background(tk.Border))
 		}
 	})
 	return e
 }
 
-// Group stacks fields with gap 16.
-func Group(c *ui.Context, content func()) ui.Element {
-	e := ui.Column(c).Gap(16).FillWidth()
+// Group stacks fields with gap 20.
+func Group(content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(20), s.Width(s.Fill))
 	e.Children(content)
 	return e
 }
@@ -186,44 +187,43 @@ type SetProps struct {
 }
 
 // SetWith groups fields beneath a heading and its associated description.
-func SetWith(c *ui.Context, p SetProps, content func()) ui.Element {
-	e := ui.Column(c).Gap(16).FillWidth().Role(ui.RoleGroup).Label(p.Legend)
+func SetWith(p SetProps, content func()) ui.Element {
+	e := ui.Column().Style(s.Gap(16), s.Width(s.Fill)).Role(ui.RoleGroup).Label(p.Legend)
 	e.Children(func() {
 		if p.Legend != "" || p.Description != "" {
-			header := ui.Column(c).FillWidth().Gap(4)
+			header := ui.Column().Style(s.Width(s.Fill), s.Gap(4))
 			if p.Label {
-				header.Gap(6)
+				header.Style(s.Gap(6))
 			}
 			header.Children(func() {
 				if p.Legend != "" {
 					if p.Label {
-						Title(c, p.Legend).FixedLineHeight(20)
+						Title(p.Legend).Style(s.FixedLineHeight(20))
 					} else {
-						Legend(c, p.Legend).FixedLineHeight(24)
+						Legend(p.Legend).Style(s.FixedLineHeight(24))
 					}
 				}
 				if p.Description != "" {
-					desc := ui.Text(c, p.Description).FontSize(14).FontWeight(400).LineHeight(1.5).
-						TextColor(theme.TokensOf(c).MutedForeground)
+					desc := ui.Text(p.Description).Style(s.FontSize(14), s.FontWeight(400), s.LineHeight(1.5), s.TextColor(theme.TokensOf().MutedForeground))
 					e.DescribedBy(desc)
 				}
 			})
 		}
 		if content != nil {
-			ui.Column(c).Gap(16).FillWidth().Children(content)
+			ui.Column().Style(s.Gap(20), s.Width(s.Fill)).Children(content)
 		}
 	})
 	return e
 }
 
 // Set stacks fields in a fieldset-like group with gap 16 and a legend.
-func Set(c *ui.Context, legend string, content func()) ui.Element {
-	return ui.Column(c).Gap(16).FillWidth().Role(ui.RoleGroup).Label(legend).Children(func() {
+func Set(legend string, content func()) ui.Element {
+	return ui.Column().Style(s.Gap(16), s.Width(s.Fill)).Role(ui.RoleGroup).Label(legend).Children(func() {
 		if legend != "" {
-			ui.Column(c).Gap(1).Children(func() {
-				Legend(c, legend)
+			ui.Column().Style(s.Gap(1)).Children(func() {
+				Legend(legend)
 			})
 		}
-		ui.Column(c).Gap(16).FillWidth().Children(content)
+		ui.Column().Style(s.Gap(16), s.Width(s.Fill)).Children(content)
 	})
 }

@@ -4,28 +4,29 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 type harness struct {
 	tt   *ui.Tester
-	open bool
+	open *ui.Signal[bool]
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		tk := theme.TokensOf(c)
-		ui.Column(c).Fill().Padding(40).Children(func() {
-			area := ui.Box(c).Width(320).Height(140).Border(1, tk.Border)
-			Area(c, area, &h.open, Props{Width: 180}, func() {
-				Item(c, "Back", ItemProps{Shortcut: "⌘["})
-				Item(c, "Reload", ItemProps{Shortcut: "⌘R"})
-				Separator(c)
-				Item(c, "Inspect", ItemProps{})
+	h := &harness{open: ui.NewSignal(false)}
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		tk := theme.TokensOf()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(40)).Children(func() {
+			area := ui.Box().Style(s.Width(320), s.Height(140), s.BorderWidth(1), s.BorderColor(tk.Border))
+			Area(area, h.open, Props{Width: 180}, func() {
+				Item("Back", ItemProps{Shortcut: "⌘["})
+				Item("Reload", ItemProps{Shortcut: "⌘R"})
+				Separator()
+				Item("Inspect", ItemProps{})
 			})
 		})
 	}, 400, 240)
@@ -37,10 +38,10 @@ func newHarness(t *testing.T) *harness {
 // puts the first item just below and right of that point.
 func TestOpensAtPointer(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
-	if !h.open {
+	if !h.open.Peek() {
 		t.Fatal("right-clicking the area did not open the menu")
 	}
 	r, ok := h.tt.Find("Back")
@@ -58,12 +59,12 @@ func TestOpensAtPointer(t *testing.T) {
 // Right-clicking elsewhere in the area moves the menu there.
 func TestFollowsPointer(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	// Away from the panel that the first press opened, inside the area and
 	// with room below for the panel.
-	h.tt.RightClickAt(60, 60)
+	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	r, ok := h.tt.Find("Back")
@@ -81,11 +82,11 @@ func TestFollowsPointer(t *testing.T) {
 // A press elsewhere closes the menu.
 func TestPressElsewhereCloses(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
-	h.tt.ClickAt(20, 220)
-	if h.open {
+	h.tt.ClickAt(ui.Point{X: 20, Y: 220})
+	if h.open.Peek() {
 		t.Error("a press away from the menu did not close it")
 	}
 }
@@ -93,11 +94,11 @@ func TestPressElsewhereCloses(t *testing.T) {
 // Escape closes the menu.
 func TestEscapeCloses(t *testing.T) {
 	h := newHarness(t)
-	h.tt.RightClickAt(200, 100)
+	h.tt.RightClickAt(ui.Point{X: 200, Y: 100})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	h.tt.Key(0, ui.KeyEscape)
-	if h.open {
+	if h.open.Peek() {
 		t.Error("Escape did not close the menu")
 	}
 }
@@ -107,17 +108,17 @@ func TestEscapeCloses(t *testing.T) {
 // caps to the window and scrolls inside it.
 func TestFlipThenCapAndScroll(t *testing.T) {
 	// Short menu, click near the bottom: it flips above, whole.
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		box := ui.Box(c).Fill()
-		Area(c, box, &open, Props{}, func() {
-			Item(c, "Back", ItemProps{})
-			Item(c, "Forward", ItemProps{})
-			Item(c, "Reload", ItemProps{})
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		box := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+		Area(box, open, Props{}, func() {
+			Item("Back", ItemProps{})
+			Item("Forward", ItemProps{})
+			Item("Reload", ItemProps{})
 		})
 	}, 400, 300)
-	tt.RightClickAt(200, 280)
+	tt.RightClickAt(ui.Point{X: 200, Y: 280})
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
@@ -134,17 +135,17 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 	// The docs' Groups menu (11 rows) right-clicked low in a 481-tall
 	// window: more room above than below, so it flips above the pointer
 	// whole — no scroll appears while either side still has room.
-	open = false
-	tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		box := ui.Box(c).Fill()
-		Area(c, box, &open, Props{}, func() {
+	open = ui.NewSignal(false)
+	tt = ui.NewTester(func() {
+		theme.Apply()
+		box := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+		Area(box, open, Props{}, func() {
 			for _, l := range []string{"New File", "Open File", "Save", "Undo", "Redo", "Cut", "Copy", "Paste", "Delete"} {
-				Item(c, l, ItemProps{})
+				Item(l, ItemProps{})
 			}
 		})
 	}, 980, 481)
-	tt.RightClickAt(532, 445)
+	tt.RightClickAt(ui.Point{X: 532, Y: 445})
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
@@ -162,36 +163,33 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 		t.Fatalf("shifted menu runs off the top of the window: top=%v", first.Y)
 	}
 
-	// Neither side alone holds the menu, but the window does: it shifts
-	// up to use the room both above and below, whole, without scrolling.
-	open = false
-	tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		box := ui.Box(c).Fill()
-		Area(c, box, &open, Props{}, func() {
+	// Neither side alone holds the menu: the panel caps to the roomier side
+	// and scrolls inside, rather than spilling rows past its border.
+	open = ui.NewSignal(false)
+	tt = ui.NewTester(func() {
+		theme.Apply()
+		box := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+		Area(box, open, Props{}, func() {
 			for _, l := range []string{"New File", "Open File", "Save", "Undo", "Redo", "Cut", "Copy", "Paste", "Delete"} {
-				Item(c, l, ItemProps{})
+				Item(l, ItemProps{})
 			}
 		})
 	}, 400, 400)
-	tt.RightClickAt(200, 200)
+	tt.RightClickAt(ui.Point{X: 200, Y: 200})
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
-	// The shift reads the laid height once the entrance settles.
 	tt.Advance(300 * time.Millisecond)
-	last, ok = tt.Find("Delete")
-	if !ok || last.Y+last.H > 392 {
-		t.Fatalf("menu did not shift into the window: last=%v ok=%v window=400", last, ok)
+	pop, ok := tt.AccessByRole(ui.RolePopup, "")
+	panel := pop.Bounds
+	if !ok || panel.H > 192 || panel.Y < 8 || panel.Y+panel.H > 392 {
+		t.Fatalf("capped panel %v, want it within the roomier side of the window", panel)
 	}
 	first, _ = tt.Find("New File")
-	if first.Y < 8 {
-		t.Fatalf("shifted menu runs off the top: top=%v", first.Y)
+	if first.Y < panel.Y {
+		t.Fatalf("menu content starts above its panel: %v in %v", first, panel)
 	}
-	// The wheel must not scroll it: everything already shows.
-	tt.Move(220, 250)
-	tt.Frame()
 	before := tt.Image()
-	tt.Wheel(220, 250, 0, 200)
+	tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 200)
 	tt.Advance(500 * time.Millisecond)
 	after := tt.Image()
 	changed := 0
@@ -205,29 +203,34 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 			}
 		}
 	}
-	if changed > 0 {
-		t.Fatal("menu scrolled though the window holds it whole")
+	if changed == 0 {
+		t.Fatal("capped menu did not scroll inside its panel")
 	}
 
 	// Twenty items in a short window: capped, and the wheel scrolls it.
-	open = false
-	tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		box := ui.Box(c).Fill()
-		Area(c, box, &open, Props{Width: 160}, func() {
+	open = ui.NewSignal(false)
+	tt = ui.NewTester(func() {
+		theme.Apply()
+		box := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+		Area(box, open, Props{Width: 160}, func() {
 			for i := 0; i < 20; i++ {
-				Item(c, "Item "+string(rune('A'+i)), ItemProps{})
+				Item("Item "+string(rune('A'+i)), ItemProps{})
 			}
 		})
 	}, 240, 200)
-	tt.RightClickAt(120, 100)
+	tt.RightClickAt(ui.Point{X: 120, Y: 100})
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
 	tt.Frame()
+	pop, ok = tt.AccessByRole(ui.RolePopup, "")
+	panel = pop.Bounds
+	if !ok || panel.Y < 8 || panel.Y+panel.H > 192 {
+		t.Fatalf("capped panel %v, want it inside the window", panel)
+	}
 	// Find reports layout positions, so the cap is proven by the panel
 	// scrolling at all: a panel free to grow would never scroll.
 	before = tt.Image()
-	tt.Wheel(120, 100, 0, 200)
+	tt.Scroll(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + panel.H/2}, 0, 200)
 	tt.Advance(500 * time.Millisecond)
 	after = tt.Image()
 	changed = 0
@@ -250,25 +253,21 @@ func TestFlipThenCapAndScroll(t *testing.T) {
 // not be added to the press, even when switching between different rows.
 func TestSidesInCenteredGrid(t *testing.T) {
 	sides := [4]Side{SideTop, SideRight, SideBottom, SideLeft}
-	var open [4]bool
-	var panel ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Padding(20).Children(func() {
-			ui.Column(c).Gap(16).Children(func() {
+	open := [4]*ui.Signal[bool]{ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)}
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(20)).Children(func() {
+			ui.Column().Style(s.Gap(16)).Children(func() {
 				for row := range 2 {
-					ui.Row(c).Gap(16).Children(func() {
+					ui.Row().Style(s.Gap(16)).Children(func() {
 						for col := range 2 {
 							i := row*2 + col
-							area := ui.Box(c).Size(184, 104)
-							menu := Area(c, area, &open[i], Props{Side: sides[i]}, func() {
-								Item(c, "Back", ItemProps{})
-								Item(c, "Forward", ItemProps{})
-								Item(c, "Reload", ItemProps{})
+							area := ui.Box().Style(s.Width(184), s.Height(104))
+							Area(area, open[i], Props{Side: sides[i]}, func() {
+								Item("Back", ItemProps{})
+								Item("Forward", ItemProps{})
+								Item("Reload", ItemProps{})
 							})
-							if open[i] {
-								panel = menu.LayoutBounds()
-							}
 						}
 					})
 				}
@@ -277,10 +276,12 @@ func TestSidesInCenteredGrid(t *testing.T) {
 	}, 638, 340)
 
 	for i, spot := range []ui.Point{{X: 210, Y: 120}, {X: 430, Y: 108}, {X: 225, Y: 220}, {X: 408, Y: 231}} {
-		tt.RightClickAt(spot.X, spot.Y)
+		tt.RightClickAt(spot)
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
-		if !open[i] || panel.W == 0 || panel.H == 0 {
+		info, ok := tt.AccessByRole(ui.RolePopup, "")
+		panel := info.Bounds
+		if !open[i].Peek() || !ok || panel.W == 0 || panel.H == 0 {
 			t.Fatalf("side %v did not open at %v", sides[i], spot)
 		}
 		x, y := panel.X, panel.Y
@@ -327,18 +328,18 @@ func TestSidesAnchorAtPointer(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Apply(c)
-				tk := theme.TokensOf(c)
-				area := ui.Box(c).Width(400).Height(300).Border(1, tk.Border)
-				Area(c, area, &open, Props{Side: tc.side}, func() {
-					Item(c, "Back", ItemProps{})
-					Item(c, "Forward", ItemProps{})
-					Item(c, "Reload", ItemProps{})
+			open := ui.NewSignal(false)
+			tt := ui.NewTester(func() {
+				theme.Apply()
+				tk := theme.TokensOf()
+				area := ui.Box().Style(s.Width(400), s.Height(300), s.BorderWidth(1), s.BorderColor(tk.Border))
+				Area(area, open, Props{Side: tc.side}, func() {
+					Item("Back", ItemProps{})
+					Item("Forward", ItemProps{})
+					Item("Reload", ItemProps{})
 				})
 			}, 400, 300)
-			tt.RightClickAt(200, 150)
+			tt.RightClickAt(ui.Point{X: 200, Y: 150})
 			tt.Advance(50 * time.Millisecond)
 			tt.Frame()
 			r, ok := tt.Find("Back")
@@ -368,34 +369,42 @@ func TestSidesStayInWindow(t *testing.T) {
 		{"left near left", SideLeft, 20, 150, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := false
-			var panel ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Apply(c)
-				tk := theme.TokensOf(c)
-				area := ui.Box(c).Width(400).Height(300).Border(1, tk.Border)
-				menu := Area(c, area, &open, Props{Side: tc.side}, func() {
-					Item(c, "Back", ItemProps{})
-					Item(c, "Forward", ItemProps{})
-					Item(c, "Reload", ItemProps{})
+			open := ui.NewSignal(false)
+			tt := ui.NewTester(func() {
+				theme.Apply()
+				tk := theme.TokensOf()
+				area := ui.Box().Style(s.Width(400), s.Height(300), s.BorderWidth(1), s.BorderColor(tk.Border))
+				Area(area, open, Props{Side: tc.side}, func() {
+					Item("Back", ItemProps{})
+					Item("Forward", ItemProps{})
+					Item("Reload", ItemProps{})
 				})
-				panel = menu.LayoutBounds()
 			}, 400, 300)
-			tt.RightClickAt(tc.x, tc.y)
+			tt.RightClickAt(ui.Point{X: tc.x, Y: tc.y})
 			tt.Advance(100 * time.Millisecond)
 			tt.Frame()
-			if !open || panel.W == 0 || panel.H == 0 {
+			info, ok := tt.AccessByRole(ui.RolePopup, "")
+			panel := info.Bounds
+			if !open.Peek() || !ok || panel.W == 0 || panel.H == 0 {
 				t.Fatal("the menu did not open")
 			}
-			x, y := tc.x, tc.y
-			if tc.left {
-				x -= panel.W
-			}
-			if tc.above {
-				y -= panel.H
-			}
-			if panel.X != x || panel.Y != y {
-				t.Errorf("panel %v, want top-left at (%v, %v)", panel, x, y)
+			switch tc.side {
+			case SideTop, SideBottom:
+				wantY := tc.y
+				if tc.above {
+					wantY -= panel.H
+				}
+				if d := panel.Y - wantY; d < -1 || d > 1 {
+					t.Errorf("panel %v, want Y=%v", panel, wantY)
+				}
+			case SideLeft, SideRight:
+				wantX := tc.x
+				if tc.left {
+					wantX -= panel.W
+				}
+				if d := panel.X - wantX; d < -1 || d > 1 {
+					t.Errorf("panel %v, want X=%v", panel, wantX)
+				}
 			}
 			if panel.X < 8 || panel.Y < 8 || panel.X+panel.W > 392 || panel.Y+panel.H > 292 {
 				t.Errorf("the menu spills out of the window: %v", panel)

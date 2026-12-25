@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-func closeColor(t *testing.T, got color.RGBA, want ui.Color, tolerance int) {
+func closeColor(t *testing.T, got color.RGBA, want s.Color, tolerance int) {
 	t.Helper()
 	for i, pair := range [][2]uint8{{got.R, want.R}, {got.G, want.G}, {got.B, want.B}} {
 		if d := int(pair[0]) - int(pair[1]); d < -tolerance || d > tolerance {
@@ -32,18 +33,18 @@ func TestNovaGeometryAndColors(t *testing.T) {
 						}
 						// Distinct colors also reveal whether dark input/80 is
 						// composited over the actual parent, not the page token.
-						tokens.Input = ui.RGB(60, 120, 180)
-						tokens.Primary = ui.RGB(190, 60, 40)
-						tokens.Background = ui.RGB(250, 240, 230)
-						tokens.Foreground = ui.RGB(20, 200, 80)
-						tokens.PrimaryForeground = ui.RGB(220, 200, 20)
-						parent := ui.RGB(35, 40, 45)
-						on := checked
-						tt := ui.NewTester(func(c *ui.Context) {
-							theme.Apply(c)
-							theme.WithTokens(c, tokens, func() {
-								ui.Column(c).Direction(dir).Fill().Center().Background(parent).Children(func() {
-									Switch(c, &on, Props{Size: size, Title: "Switch"})
+						tokens.Input = s.RGB(60, 120, 180)
+						tokens.Primary = s.RGB(190, 60, 40)
+						tokens.Background = s.RGB(250, 240, 230)
+						tokens.Foreground = s.RGB(20, 200, 80)
+						tokens.PrimaryForeground = s.RGB(220, 200, 20)
+						parent := s.RGB(35, 40, 45)
+						on := ui.NewSignal(checked)
+						tt := ui.NewTester(func() {
+							theme.Apply()
+							theme.WithTokens(tokens, func() {
+								ui.Column().Direction(dir).Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(parent)).Children(func() {
+									Switch(on, Props{Size: size, Title: "Switch"})
 								})
 							})
 						}, 160, 100)
@@ -128,11 +129,11 @@ func TestNovaKeyboardAndAccessibility(t *testing.T) {
 	for _, disabled := range []bool{false, true} {
 		for _, initial := range []bool{false, true} {
 			t.Run(fmt.Sprintf("disabled=%v/checked=%v", disabled, initial), func(t *testing.T) {
-				on := initial
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Apply(c)
-					ui.Column(c).Fill().Center().Children(func() {
-						Switch(c, &on, Props{Title: "Switch", Disabled: disabled, Invalid: true})
+				on := ui.NewSignal(initial)
+				tt := ui.NewTester(func() {
+					theme.Apply()
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						Switch(on, Props{Title: "Switch", Disabled: disabled, Invalid: true})
 					})
 				}, 160, 100)
 				info, ok := tt.AccessByRole(ui.RoleSwitch, "Switch")
@@ -145,22 +146,22 @@ func TestNovaKeyboardAndAccessibility(t *testing.T) {
 					t.Fatalf("focused = %v, disabled = %v", info.Focused, disabled)
 				}
 				tt.Key(0, ui.KeySpace)
-				if on != (initial != !disabled) {
+				if on.Peek() != (initial != !disabled) {
 					t.Fatalf("after Space = %v, initial = %v, disabled = %v", on, initial, disabled)
 				}
 				info, _ = tt.AccessByRole(ui.RoleSwitch, "Switch")
-				if info.Checked != on {
+				if info.Checked != on.Peek() {
 					t.Fatalf("accessible checked = %v, value = %v", info.Checked, on)
 				}
-				tt.Press(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
-				tt.Release(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
-				if on != initial {
+				tt.Press(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2}, 0)
+				tt.Release(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
+				if on.Peek() != initial {
 					t.Fatalf("after pointer activation = %v, want %v", on, initial)
 				}
 				if !disabled {
 					tt.Key(0, ui.KeyTab)
 					tt.Key(0, ui.KeyEnter)
-					if on == initial {
+					if on.Peek() == initial {
 						t.Fatal("Enter did not activate focused switch")
 					}
 				}
@@ -170,16 +171,16 @@ func TestNovaKeyboardAndAccessibility(t *testing.T) {
 }
 
 func TestNovaThumbAnimation(t *testing.T) {
-	on := false
+	on := ui.NewSignal(false)
 	tokens := theme.Light()
-	tokens.Background = ui.RGB(250, 240, 230)
-	tokens.Input = ui.RGB(30, 60, 90)
-	tokens.Primary = ui.RGB(80, 120, 160)
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		theme.WithTokens(c, tokens, func() {
-			ui.Column(c).Fill().Center().Background(ui.RGB(0, 0, 0)).Children(func() {
-				Switch(c, &on, Props{Title: "Switch"})
+	tokens.Background = s.RGB(250, 240, 230)
+	tokens.Input = s.RGB(30, 60, 90)
+	tokens.Primary = s.RGB(80, 120, 160)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		theme.WithTokens(tokens, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGB(0, 0, 0))).Children(func() {
+				Switch(on, Props{Title: "Switch"})
 			})
 		})
 	}, 160, 100)
@@ -199,8 +200,8 @@ func TestNovaThumbAnimation(t *testing.T) {
 		return 0
 	}
 	start := thumbLeft()
-	tt.Press(b.X+b.W/2, b.Y+b.H/2)
-	tt.Release(b.X+b.W/2, b.Y+b.H/2)
+	tt.Press(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}, 0)
+	tt.Release(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tt.Advance(75 * time.Millisecond)
 	middle := thumbLeft()
 	tt.Advance(100 * time.Millisecond)
@@ -218,17 +219,17 @@ func TestNovaFocusInvalidAndDisabledPaint(t *testing.T) {
 				if dark {
 					tokens = theme.Dark()
 				}
-				parent := ui.RGB(230, 230, 230)
-				tokens.Primary = ui.RGB(40, 80, 120)
-				tokens.Ring = ui.RGB(30, 180, 90)
-				tokens.Destructive = ui.RGB(210, 40, 70)
-				on := true
+				parent := s.RGB(230, 230, 230)
+				tokens.Primary = s.RGB(40, 80, 120)
+				tokens.Ring = s.RGB(30, 180, 90)
+				tokens.Destructive = s.RGB(210, 40, 70)
+				on := ui.NewSignal(true)
 				props := Props{Title: "Switch", Disabled: state == "disabled", Invalid: state == "invalid" || state == "invalid-focus"}
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Apply(c)
-					theme.WithTokens(c, tokens, func() {
-						ui.Column(c).Fill().Center().Background(parent).Children(func() {
-							Switch(c, &on, props)
+				tt := ui.NewTester(func() {
+					theme.Apply()
+					theme.WithTokens(tokens, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(parent)).Children(func() {
+							Switch(on, props)
 						})
 					})
 				}, 160, 100)

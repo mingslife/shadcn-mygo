@@ -3,12 +3,12 @@ package theme
 import (
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 // OKLCH converts a CSS oklch(L C H) color to sRGB, so tokens keep the same
 // source values as shadcn's CSS. L is 0..1, C is chroma, H is degrees.
-func OKLCH(l, c, h float64) ui.Color {
+func OKLCH(l, c, h float64) s.Color {
 	hr := h * math.Pi / 180
 	a, b := c*math.Cos(hr), c*math.Sin(hr)
 
@@ -32,13 +32,13 @@ func OKLCH(l, c, h float64) ui.Color {
 		}
 		out[i] = uint8(math.Round(v * 255))
 	}
-	return ui.RGB(out[0], out[1], out[2])
+	return s.RGB(out[0], out[1], out[2])
 }
 
 // OKLCHOf reports the oklch lightness, chroma and hue (degrees) of an sRGB
 // color, the reverse of OKLCH, so a tint can derive from a token as CSS's
 // oklch(from ...) does.
-func OKLCHOf(c ui.Color) (l, ch, h float64) {
+func OKLCHOf(c s.Color) (l, ch, h float64) {
 	lin := func(v uint8) float64 {
 		vf := float64(v) / 255
 		if vf <= 0.04045 {
