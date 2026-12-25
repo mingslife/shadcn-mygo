@@ -65,15 +65,40 @@ func TestToastReducedMotion(t *testing.T) {
 	}
 }
 
-func TestStackLaysOutWithoutOverlap(t *testing.T) {
+func TestStackPeeksAndExpandsSmoothly(t *testing.T) {
 	h := newHarness(600)
 	for _, title := range []string{"First", "Second", "Third"} {
 		h.add(ui.Toast{Title: title, Timeout: -1})
 	}
 	h.tt.Advance(time.Second)
 	bounds := toastStatusBounds(t, h.tt, 3)
-	if bounds[0].Y+bounds[0].H > bounds[1].Y || bounds[1].Y+bounds[1].H > bounds[2].Y {
-		t.Fatalf("toasts overlap: %+v", bounds)
+	for i := 0; i < 2; i++ {
+		if bounds[i+1].Y-bounds[i].Y != 12 || bounds[i].W >= bounds[i+1].W {
+			t.Fatalf("expected scaled stack with 12px peeks: %+v", bounds)
+		}
+	}
+	h.tt.MoveTo(bounds[2].Center())
+	h.tt.Advance(80 * time.Millisecond)
+	mid := toastStatusBounds(t, h.tt, 3)
+	h.tt.Advance(time.Second)
+	open := toastStatusBounds(t, h.tt, 3)
+	if mid[0].Y >= bounds[0].Y || mid[0].Y <= open[0].Y {
+		t.Fatalf("missing transition: %v -> %v -> %v", bounds, mid, open)
+	}
+	for i := 0; i < 2; i++ {
+		if open[i].Y+open[i].H+12 != open[i+1].Y || open[i].W != open[2].W {
+			t.Fatalf("expanded stack: %+v", open)
+		}
+	}
+	h.tt.MoveTo(ui.Point{X: open[0].Center().X, Y: open[1].Y - 6})
+	h.tt.Advance(time.Second)
+	if toastStatusBounds(t, h.tt, 3)[0] != open[0] {
+		t.Fatal("moving through the gap collapsed the stack")
+	}
+	h.tt.MoveTo(ui.Point{X: 1, Y: 1})
+	h.tt.Advance(time.Second)
+	if toastStatusBounds(t, h.tt, 3)[0] != bounds[0] {
+		t.Fatal("stack did not collapse after pointer left")
 	}
 }
 

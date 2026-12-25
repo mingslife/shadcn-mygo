@@ -116,7 +116,7 @@ func drawThumb(pt *ui.Painter, tk *theme.Tokens, cx, cy float32, ring bool) {
 // Multi draws a slider of several thumbs setting values in [lo, hi], as
 // the docs' range (two values) and multiple-thumb sliders: the indicator
 // spans the first to the last thumb. A press moves the nearest thumb,
-// which the arrows then step; thumbs stay between their neighbors.
+// which the arrows then step; moving a thumb past a neighbor pushes it.
 func Multi(values *ui.Signal[[]float64], lo, hi float64, p Props) ui.Element {
 	tk := theme.TokensOf()
 	e := ui.Box().Style(s.Height(20), s.Padding(0, thumb/2, 0, thumb/2), s.Cursor(s.CursorPointer)).Focusable().
@@ -139,7 +139,7 @@ func Multi(values *ui.Signal[[]float64], lo, hi float64, p Props) ui.Element {
 		}
 		i := max(0, min(len(vs)-1, active.Get()))
 		return vs[i]
-	})
+	}).Step(step)
 	rtl := direction.RTL()
 	posOf := func(v float64, w float32) float32 {
 		t := float32(max(0, min(1, (v-lo)/(hi-lo))))
@@ -156,38 +156,55 @@ func Multi(values *ui.Signal[[]float64], lo, hi float64, p Props) ui.Element {
 		v = max(lo, min(hi, v))
 		values.Update(func(vs []float64) []float64 {
 			out := append([]float64(nil), vs...)
-			if i > 0 {
-				v = max(v, out[i-1])
-			}
-			if i < len(out)-1 {
-				v = min(v, out[i+1])
-			}
 			out[i] = v
+			for j := i - 1; j >= 0 && out[j] > v; j-- {
+				out[j] = v
+			}
+			for j := i + 1; j < len(out) && out[j] < v; j++ {
+				out[j] = v
+			}
 			return out
 		})
 	}
 	if !p.Disabled {
+		dragging := false
+		size := e.Size()
 		e.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel {
+				dragging = false
+				return
+			}
 			if (ev.Kind != ui.PointerPress && ev.Kind != ui.PointerMove) || ev.Button != 0 {
+				return
+			}
+			if ev.Kind == ui.PointerMove && !dragging {
 				return
 			}
 			vs := values.Peek()
 			if len(vs) == 0 {
 				return
 			}
-			w := e.Size().Get().Width
+			w := size.Get().Width
 			if w <= thumb {
 				return
 			}
 			x := ev.X
-			// The press takes the nearest thumb, then drags it.
-			best, bestD := 0, float32(math.MaxFloat32)
-			for i, v := range vs {
-				if d := float32(math.Abs(float64(posOf(v, w) - x))); d < bestD {
-					best, bestD = i, d
+			if ev.Kind == ui.PointerPress {
+				// Keep the chosen thumb for the entire drag.
+				best, bestD := 0, float32(math.MaxFloat32)
+				for i, v := range vs {
+					if d := float32(math.Abs(float64(posOf(v, w) - x))); d < bestD {
+						best, bestD = i, d
+					}
 				}
+				active.Set(best)
+				dragging = true
 			}
-			active.Set(best)
+			best := active.Peek()
+			if best >= len(vs) {
+				dragging = false
+				return
+			}
 			px := x
 			if rtl {
 				px = w - x
@@ -196,6 +213,9 @@ func Multi(values *ui.Signal[[]float64], lo, hi float64, p Props) ui.Element {
 			set(best, lo+t*(hi-lo))
 		})
 		e.OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Mods != 0 {
+				return false
+			}
 			vs := values.Peek()
 			if len(vs) == 0 {
 				return false

@@ -58,10 +58,8 @@ func Item(selected *ui.Signal[string], value, label string, p Props) ui.Element 
 			tAttrs = append(tAttrs, s.Opacity(0.5))
 		}
 		text := ui.Text(label).Style(tAttrs...)
-		if !p.Disabled {
-			// Clicking the label chooses the item, as label[for].
-			circle.LabelledBy(text)
-		}
+		// Keep the accessible name even when the item is disabled.
+		circle.LabelledBy(text)
 	})
 	return row
 }
@@ -115,9 +113,7 @@ func With(selected *ui.Signal[string], value string, lp LabelProps, p Props) ui.
 			})
 			if lp.Label != "" {
 				text := ui.Text(lp.Label).Style(s.FontSize(14), s.FontWeight(weight), s.LineHeight(1.375), s.TextColor(labelColor))
-				if !p.Disabled {
-					circle.LabelledBy(text)
-				}
+				circle.LabelledBy(text)
 			}
 			if lp.Description != "" {
 				desc := ui.Text(lp.Description).Style(

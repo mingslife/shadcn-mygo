@@ -210,9 +210,6 @@ func Select(selected *ui.Signal[string], p Props) ui.Element {
 				if v == "" || labels[v] == "" {
 					return theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })
 				}
-				if invalid {
-					return theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Destructive })
-				}
 				return theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
 			}),
 		)
@@ -228,9 +225,8 @@ func Select(selected *ui.Signal[string], p Props) ui.Element {
 			s.Radius(tk.Radius),
 			s.Overflow(s.Clip),
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
-			s.BorderWidth(1),
-			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
 			s.Shadow(
+				s.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })},
 				s.BoxShadow{Y: 4, Blur: 6, Spread: -1, Color: s.RGBA(0, 0, 0, 0.1)},
 				s.BoxShadow{Y: 2, Blur: 4, Spread: -2, Color: s.RGBA(0, 0, 0, 0.1)},
 			),
@@ -266,7 +262,9 @@ func drawItem(sel *ui.SelectParts[string], selected *ui.Signal[string], r row, t
 	item := sel.Item(r.value)
 	item.Style(
 		s.Height(itemHeight),
-		s.Padding(4, 32, 4, 6),
+		s.Padding(4, 0),
+		s.PaddingStart(6),
+		s.PaddingEnd(32),
 		s.Gap(6),
 		s.Align(s.Center),
 		s.Radius(tk.Radius-2),

@@ -4,6 +4,10 @@
 package toast
 
 import (
+	"cmp"
+	"slices"
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/button"
@@ -25,22 +29,79 @@ func Show(title, description string) {
 	c.AddToast(ui.Toast{Title: title, Description: description})
 }
 
+const gap = 12
+
+var stackMotion = &ui.Transition{
+	Animation: ui.Animation{Duration: 500 * time.Millisecond, Ease: ui.CubicBezier(0.22, 1, 0.36, 1)},
+	Pose:      true, Position: true,
+}
+
+var contentMotion = &ui.Transition{
+	Animation: ui.Animation{Duration: 250 * time.Millisecond, Ease: stackMotion.Animation.Ease},
+	Opacity:   true,
+}
+
+type card struct {
+	root ui.Element
+	pose *ui.Signal[stackPose]
+}
+
+type stackPose struct {
+	y, scaleX, scaleY float32
+}
+
 // Host renders the toast viewport; call it once in the view.
 func Host() ui.Element {
+	var cards []*card
 	ui.ToastViewportBase(func(viewport ui.Element) {
-		viewport.Style(
-			s.Position(s.Absolute), s.Right(16), s.Bottom(16),
-			s.Align(s.End), s.Gap(12),
+		// Anchor the expanded layout at the bottom. Only the transformed
+		// cards should receive pointer events, not the space above the pile.
+		viewport.Group().HitTest(func(x, y float32, r ui.Rect) bool {
+			for _, c := range cards {
+				b := c.root.Bounds()
+				if x >= b.X && x <= b.X+b.W && y >= b.Y && y <= b.Y+b.H+gap {
+					return true
+				}
+			}
+			return false
+		}).Style(
+			s.Position(s.Absolute), s.Right(16), s.Bottom(16), s.Height(s.Fill),
+			s.Justify(s.End), s.Align(s.End), s.Gap(gap),
 			s.Width(func() s.Length {
 				w := ui.Current().Size().Get().Width
 				return s.Px(max(0, min(384, w-32)))
 			}),
 		)
+		ui.AfterFrame(func() {
+			// A previously hidden toast can reappear behind the others.
+			// Use layout order, not creation order or animated positions.
+			slices.SortFunc(cards, func(a, b *card) int {
+				return cmp.Compare(b.root.LayoutBounds().Y, a.root.LayoutBounds().Y)
+			})
+			for i, c := range cards {
+				front := cards[0].root.LayoutBounds()
+				r := c.root.LayoutBounds()
+				scale := 1 - 0.1*float32(i)
+				c.pose.Set(stackPose{
+					y:      front.Y - r.Y - float32(i)*gap,
+					scaleX: scale, scaleY: scale * front.H / max(1, r.H),
+				})
+			}
+		})
 	}, func(t ui.ToastParts) {
 		tk := theme.TokensOf()
+		c := &card{t.Root, ui.NewSignal(stackPose{scaleX: 1, scaleY: 1})}
+		cards = append(cards, c)
+		ui.OnCleanup(func() {
+			cards = slices.DeleteFunc(cards, func(item *card) bool { return item == c })
+		})
 		t.Root.Style(
-			s.Direction(s.Horizontal), s.Align(s.Center),
-			s.Gap(12), s.Padding(16), s.Width(s.Fill), s.MaxWidth(384), s.MinWidth(0), s.NoShrink(true),
+			s.Width(s.Fill), s.MaxWidth(384), s.MinWidth(0), s.NoShrink(true),
+			s.Origin(0.5, 0), s.Y(func() float32 { return c.pose.Get().y }),
+			s.ScaleX(func() float32 { return c.pose.Get().scaleX }), s.ScaleY(func() float32 { return c.pose.Get().scaleY }),
+			s.GroupHover(s.Y(0), s.ScaleX(1), s.ScaleY(1)),
+			s.GroupFocusWithin(s.Y(0), s.ScaleX(1), s.ScaleY(1)),
+			ui.Animate(stackMotion), s.Enter(s.TranslatePercent(0, 150)),
 			s.Radius(tk.Radius*1.8),
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
@@ -52,7 +113,14 @@ func Host() ui.Element {
 			),
 		)
 		icon, color := iconFor(t.Type)
-		t.Root.Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(16),
+			s.Opacity(func() float32 {
+				if c.pose.Get().scaleX < 1 {
+					return 0
+				}
+				return 1
+			}), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)), ui.Animate(contentMotion),
+		).Children(func() {
 			if t.Type == "loading" {
 				spinner.Spinner().Style(s.FontSize(16), s.TextColor(color), s.NoShrink(true))
 			} else if icon != nil {

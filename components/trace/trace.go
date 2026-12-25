@@ -62,7 +62,7 @@ func line(icon *ui.SVG, title, desc string, s Status, hovered bool) {
 		spinner.Spinner().Style(style.FontSize(16), style.TextColor(fg), style.NoShrink(true))
 	}
 	drawTitle := func() ui.Element {
-		return ui.Text(title).Style(style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.FontSize(14), style.TextColor(fg))
+		return ui.Text(title).Style(style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.FontSize(14), style.LineHeight(20.0/14), style.TextColor(fg))
 	}
 	if s == Running && !c.Preferences().ReduceMotion {
 		ui.Box().Style(style.MinWidth(0), style.Shrink(1), style.Overflow(style.Clip)).Children(func() {
@@ -72,7 +72,7 @@ func line(icon *ui.SVG, title, desc string, s Status, hovered bool) {
 		drawTitle()
 	}
 	if desc != "" {
-		ui.Text(desc).Style(style.SingleLine(true), style.NoShrink(true), style.FontSize(14), style.TextColor(tk.MutedForeground.Alpha(0.7)))
+		ui.Text(desc).Style(style.SingleLine(true), style.NoShrink(true), style.FontSize(14), style.LineHeight(20.0/14), style.TextColor(tk.MutedForeground.Alpha(0.7)))
 	}
 }
 
@@ -123,7 +123,7 @@ func Collapsible(open *ui.Signal[bool], icon *ui.SVG, title, desc string, s Stat
 		})
 		parts.Panel(func(panel ui.Element) {
 			inner := ui.Column().Style(
-				style.Gap(8), style.MarginStart(7), style.Margin(0, 0, 4, 0),
+				style.Gap(8), style.MarginStart(7), style.Margin(8, 0, 4, 0),
 				style.PaddingStart(16), style.PaddingEnd(4), style.MinWidth(0), style.Width(style.Fill),
 				style.BorderColor(tk.Border), style.BorderWidth(0, 0, 0, 1),
 			)
