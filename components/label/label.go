@@ -16,7 +16,7 @@ type Props struct {
 // Label draws text as a control's label.
 func Label(text string, p Props) ui.Element {
 	tk := theme.TokensOf()
-	e := ui.Text(text).Style(s.FontSize(14), s.FontWeight(500), s.TextColor(tk.Foreground))
+	e := ui.Text(text).Style(s.FontSize(14), s.FixedLineHeight(14), s.FontWeight(500), s.TextColor(tk.Foreground))
 	if p.Disabled {
 		e.Style(s.Opacity(0.5))
 	}

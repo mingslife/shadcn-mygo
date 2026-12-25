@@ -37,7 +37,36 @@ func newHarness(t *testing.T, page *ui.Signal[int], count int) *ui.Tester {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Pagination(page, count, Props{})
 		})
-	}, 560, 120)
+	}, 800, 120)
+}
+
+func TestResponsiveSteps(t *testing.T) {
+	page := ui.NewSignal(2)
+	tt := newHarness(t, page, 5)
+	for _, tc := range []struct {
+		width float32
+		show  bool
+	}{{640, true}, {639, false}, {320, false}, {640, true}} {
+		tt.Resize(tc.width, 120)
+		for _, label := range []string{"Previous", "Next"} {
+			_, ok := tt.Find(label)
+			if ok != tc.show {
+				t.Errorf("width %v: label %q visible=%v, want %v", tc.width, label, ok, tc.show)
+			}
+		}
+		for _, label := range []string{"Go to previous page", "Go to next page"} {
+			if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
+				t.Errorf("width %v: accessible button %q missing", tc.width, label)
+			}
+		}
+	}
+	tt.Resize(320, 120)
+	if err := tt.Click("Go to next page"); err != nil {
+		t.Fatal(err)
+	}
+	if page.Peek() != 3 {
+		t.Fatalf("narrow next click: page=%d, want 3", page.Peek())
+	}
 }
 
 func TestClicks(t *testing.T) {

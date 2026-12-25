@@ -63,6 +63,11 @@ func With(p Props, content func()) ui.Element {
 		// Group styles let the icon and the text brighten while the marker is
 		// hovered, as currentColor does.
 		e.Group().Style(s.Cursor(s.CursorPointer)).Focusable()
+		if p.Href != "" {
+			e.Role(ui.RoleLink)
+		} else {
+			e.Role(ui.RoleButton)
+		}
 	}
 	if p.Status {
 		e.Role(ui.RoleStatus)

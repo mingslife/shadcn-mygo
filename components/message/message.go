@@ -101,7 +101,7 @@ func Content(a Align, content func()) ui.Element {
 
 // Header draws the small muted line above the bubbles, as a name and time.
 func Header(text string) ui.Element {
-	return line(text)
+	return line(text).Style(s.AlignSelf(s.Start))
 }
 
 // Footer draws the small muted line below the bubbles, as a status.

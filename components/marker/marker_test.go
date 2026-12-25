@@ -64,6 +64,26 @@ func TestStatusAndDecorativeIcon(t *testing.T) {
 	}
 }
 
+func TestInteractiveRoles(t *testing.T) {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Children(func() {
+			With(Props{Href: "#files"}, func() {
+				Content("View files")
+			})
+			With(Props{Button: true}, func() {
+				Content("Revert")
+			})
+		})
+	}, 400, 200)
+	if _, ok := tt.AccessByRole(ui.RoleLink, "View files"); !ok {
+		t.Error("link marker is missing its link role")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Revert"); !ok {
+		t.Error("button marker is missing its button role")
+	}
+}
+
 // The separator variant keeps its text whole between the rules, and the
 // column variant stacks the parts.
 func TestColumnStacks(t *testing.T) {

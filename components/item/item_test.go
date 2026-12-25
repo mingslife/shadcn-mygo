@@ -146,6 +146,24 @@ func TestMediaImageSize(t *testing.T) {
 	}
 }
 
+func TestImageMediaOffsetWithDescription(t *testing.T) {
+	var item, media ui.Element
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		item = Item(Props{}, func() {
+			media = MediaWith(MediaProps{Variant: MediaImage}, func() {})
+			Content(func() {
+				Title("Title")
+				Description("Description")
+			})
+		})
+	}, 400, 200)
+	tt.Frame()
+	if got := media.LayoutBounds().Y - item.LayoutBounds().Y; got != 13 {
+		t.Errorf("image media top offset = %v, want 13", got)
+	}
+}
+
 // XS drops the description to 12px and the content gap to zero.
 func TestXSDescription(t *testing.T) {
 	tt := ui.NewTester(func() {
@@ -225,5 +243,21 @@ func TestDescriptionWraps(t *testing.T) {
 	}
 	if d.H < 30 {
 		t.Errorf("description height %v, want two wrapped lines", d.H)
+	}
+}
+
+func TestLinkOpensHref(t *testing.T) {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		Item(Props{Href: "https://ui.shadcn.com", Title: "External resource"}, func() {
+			Content(func() { Title("External resource") })
+		})
+	}, 400, 200)
+	if err := tt.Click("External resource"); err != nil {
+		t.Fatal(err)
+	}
+	urls := tt.OpenedURLs()
+	if len(urls) != 1 || urls[0] != "https://ui.shadcn.com" {
+		t.Fatalf("opened URLs = %v", urls)
 	}
 }

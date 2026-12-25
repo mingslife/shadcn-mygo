@@ -3,6 +3,8 @@
 package navigationmenu
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/direction"
@@ -25,19 +27,42 @@ type Item struct {
 
 var chevron = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`))
 
-// Menu draws the navigation bar. An entry with a panel opens it below on a
-// click, and a click elsewhere or Escape closes it; a plain link entry invokes
-// its OnClick callback.
+// Menu draws the navigation bar. Hover or click a panel entry to open it;
+// leaving the menu, clicking elsewhere or Escape closes it.
 func Menu(items []Item) ui.Element {
+	c := ui.Current()
 	tk := theme.TokensOf()
 	rtl := direction.RTL()
-	anyOpen := func() bool {
-		for _, it := range items {
-			if it.Panel != nil && it.Open != nil && it.Open.Peek() {
-				return true
+	var cancelOpen, cancelClose func()
+	clearOpen := func() {
+		if cancelOpen != nil {
+			cancelOpen()
+			cancelOpen = nil
+		}
+	}
+	clearClose := func() {
+		if cancelClose != nil {
+			cancelClose()
+			cancelClose = nil
+		}
+	}
+	ui.OnCleanup(func() {
+		clearOpen()
+		clearClose()
+	})
+	show := func(index int) {
+		for j := range items {
+			if items[j].Panel != nil && items[j].Open != nil {
+				items[j].Open.Set(j == index)
 			}
 		}
-		return false
+	}
+	scheduleClose := func() {
+		clearClose()
+		cancelClose = c.After(50*time.Millisecond, func() {
+			cancelClose = nil
+			show(-1)
+		})
 	}
 
 	root := ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(0)).Role(ui.RoleNavigation)
@@ -45,10 +70,9 @@ func Menu(items []Item) ui.Element {
 	root.Children(func() {
 		for i, it := range items {
 			i, it := i, it
-			openAtPress := false
 
 			attrs := []s.Attr{
-				s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Height(32),
+				s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Height(36),
 				s.Padding(0, 10, 0, 10), s.Radius(tk.Radius), s.NoShrink(true),
 				s.Cursor(s.CursorPointer),
 			}
@@ -60,7 +84,7 @@ func Menu(items []Item) ui.Element {
 				attrs = append(attrs,
 					s.Background(func() s.Color {
 						if it.Open != nil && it.Open.Get() {
-							return theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Muted })
+							return theme.Adaptive(func(t *theme.Tokens) s.Color { return theme.Over(t.Background, t.Muted.Alpha(0.5)) })
 						}
 						return s.Transparent
 					}),
@@ -82,27 +106,34 @@ func Menu(items []Item) ui.Element {
 					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 				)
 				if it.Panel != nil {
+					rotate := ui.AnimateTo(func() float32 {
+						if it.Open != nil && it.Open.Get() {
+							return 180
+						}
+						return 0
+					}, ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.CubicBezier(0.4, 0, 0.2, 1)})
 					ui.Icon(chevron).Style(
 						s.FontSize(12),
 						s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+						s.Rotate(rotate.Get),
 					)
 				}
 			})
 
-			var hoverOpenAt bool
 			trigger.OnPress(func(down bool) {
 				if down && it.Open != nil {
-					openAtPress = it.Open.Peek() && !hoverOpenAt
-					hoverOpenAt = false
+					clearOpen()
+					clearClose()
 				}
 			})
 			trigger.OnClick(func() {
 				if it.Panel != nil && it.Open != nil {
-					want := !openAtPress
-					for j := range items {
-						if items[j].Panel != nil && items[j].Open != nil {
-							items[j].Open.Set(j == i && want)
-						}
+					clearOpen()
+					clearClose()
+					if it.Open.Peek() {
+						show(-1)
+					} else {
+						show(i)
 					}
 				} else if it.OnClick != nil {
 					it.OnClick()
@@ -111,30 +142,40 @@ func Menu(items []Item) ui.Element {
 			if it.Panel != nil && it.Open != nil {
 				trigger.OnHover(func(in bool) {
 					if !in {
-						hoverOpenAt = false
+						clearOpen()
+						scheduleClose()
 						return
 					}
-					if anyOpen() && !it.Open.Peek() {
-						hoverOpenAt = true
-						for j := range items {
-							if items[j].Panel != nil && items[j].Open != nil {
-								items[j].Open.Set(j == i)
-							}
-						}
+					clearClose()
+					if !it.Open.Peek() {
+						clearOpen()
+						cancelOpen = c.After(50*time.Millisecond, func() {
+							cancelOpen = nil
+							show(i)
+						})
 					}
 				})
 				ui.PopoverBase(trigger, it.Open, func(panel ui.Element) {
+					panel.OnHover(func(in bool) {
+						if in {
+							clearClose()
+						} else {
+							scheduleClose()
+						}
+					})
 					if rtl {
 						panel.Direction(ui.RightToLeft)
 					}
 					panel.Style(
-						s.MinWidth(200), s.Gap(2), s.Padding(4), s.Radius(tk.Radius+2),
-						s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Background })),
+						s.MinWidth(200), s.Padding(4), s.Radius(tk.Radius),
+						s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 						s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 						s.FontSize(14),
-						s.BorderWidth(1),
-						s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
-						s.Shadow(s.BoxShadow{X: 0, Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
+						s.Shadow(
+							s.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })},
+							s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.1)},
+							s.BoxShadow{Y: 1, Blur: 2, Spread: -1, Color: s.RGBA(0, 0, 0, 0.1)},
+						),
 					).Children(func() {
 						ui.ScrollView().Style(s.Width(s.Fill)).Scrollbars(false).Children(it.Panel)
 					})
@@ -159,7 +200,7 @@ func Link(icon *ui.SVG, title, description string) ui.Element {
 		if icon != nil {
 			ui.Icon(icon).Style(s.FontSize(16), s.TextColor(fg))
 		}
-		col := ui.Column().Style(s.Gap(2), s.Grow(1))
+		col := ui.Column().Style(s.Gap(4), s.Grow(1))
 		col.Children(func() {
 			ui.Text(title).Style(s.SingleLine(true), s.FontSize(14), s.FontWeight(500), s.TextColor(fg))
 			if description != "" {

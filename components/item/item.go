@@ -111,7 +111,7 @@ func Item(p Props, content func()) ui.Element {
 	if p.Href != "" {
 		attrs = append(attrs,
 			s.Cursor(s.CursorPointer),
-			s.Hover(s.Background(theme.Over(tk.Background, tk.Muted.Alpha(0.5)))),
+			s.Hover(s.Background(tk.Muted)),
 		)
 		e.OnClick(func() {
 			c.OpenURL(p.Href)
@@ -188,11 +188,11 @@ func MediaWith(p MediaProps, content func()) ui.Element {
 		}
 		e := ui.Row().Style(s.Width(box), s.Height(box), s.Radius(4), s.Overflow(s.Clip), s.NoShrink(true))
 		if hasDescription() {
-			e.Style(s.AlignSelf(s.Start))
+			e.Style(s.AlignSelf(s.Start), s.MarginTop(2))
 		} else {
 			afterBuild(func() {
 				if hasDescription() {
-					e.Style(s.AlignSelf(s.Start))
+					e.Style(s.AlignSelf(s.Start), s.MarginTop(2))
 				}
 			})
 		}

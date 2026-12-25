@@ -86,11 +86,7 @@ func previous(text string, disabled bool) ui.Element {
 	if direction.RTL() {
 		icon = chevronRight
 	}
-	// pl-1.5 overrides the icon's side padding, as cn-pagination-previous.
-	return btn.Button(text, btn.ButtonProps{
-		Variant: btn.Ghost, Size: btn.SizeDefault, Icon: icon,
-		Disabled: disabled, Title: "Go to previous page",
-	}).Style(s.PaddingStart(6))
+	return step(text, icon, false, disabled)
 }
 
 // Next draws the next-page control with its label and chevron, as
@@ -107,11 +103,39 @@ func next(text string, disabled bool) ui.Element {
 	if direction.RTL() {
 		icon = chevronLeft
 	}
-	// pr-1.5 overrides the icon's side padding, as cn-pagination-next.
-	return btn.Button(text, btn.ButtonProps{
-		Variant: btn.Ghost, Size: btn.SizeDefault, Icon: icon, IconEnd: true,
-		Disabled: disabled, Title: "Go to next page",
-	}).Style(s.PaddingEnd(6))
+	return step(text, icon, true, disabled)
+}
+
+// step tracks the window width so the label follows the sm breakpoint on resize.
+func step(text string, icon *ui.SVG, end, disabled bool) ui.Element {
+	title := "Go to previous page"
+	if end {
+		title = "Go to next page"
+	}
+	e := btn.Button("", btn.ButtonProps{
+		Variant: btn.Ghost, Size: btn.SizeDefault, Disabled: disabled, Title: title,
+	})
+	if end {
+		e.Style(s.PaddingEnd(6))
+	} else {
+		e.Style(s.PaddingStart(6))
+	}
+	c := ui.Current()
+	e.Children(func() {
+		ui.Dynamic(func() {
+			showText := c.Size().Get().Width >= 640
+			if !end {
+				ui.Icon(icon).Style(s.FontSize(16))
+			}
+			if showText {
+				ui.Text(text).Style(s.SingleLine(true))
+			}
+			if end {
+				ui.Icon(icon).Style(s.FontSize(16))
+			}
+		})
+	})
+	return e
 }
 
 // Ellipsis draws the ellipsis between page links, as PaginationEllipsis: a

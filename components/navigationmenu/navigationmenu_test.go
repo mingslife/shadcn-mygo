@@ -103,3 +103,32 @@ func TestPanelLink(t *testing.T) {
 		t.Errorf("clicking the second link reported %q", clicked)
 	}
 }
+
+func TestNovaMenuMetrics(t *testing.T) {
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Menu([]Item{{Label: "Menu", Open: open, Panel: func() {
+				ui.Column().Style(s.Width(200)).Children(func() {
+					Link(nil, "Entry", "Description")
+				})
+			}}})
+		})
+	}, 600, 400)
+	trigger, ok := tt.AccessByRole(ui.RoleButton, "Menu")
+	if !ok || trigger.Bounds.H != 36 {
+		t.Fatalf("trigger height = %v, want 36", trigger.Bounds.H)
+	}
+	if err := tt.Click("Menu"); err != nil {
+		t.Fatal(err)
+	}
+	popup, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok || popup.Bounds.W != 208 {
+		t.Fatalf("popup width = %v, want 208 (content + padding, no border)", popup.Bounds.W)
+	}
+	title, ok := tt.Find("Entry")
+	if !ok || title.X != popup.Bounds.X+12 {
+		t.Fatalf("link inset = %v, want 12", title.X-popup.Bounds.X)
+	}
+}

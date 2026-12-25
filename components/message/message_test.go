@@ -46,3 +46,27 @@ func TestAvatarSide(t *testing.T) {
 		}
 	}
 }
+
+func TestEndHeaderStaysAtStart(t *testing.T) {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		Message(End, nil, func() {
+			Content(End, func() {
+				Header("Sender")
+				ui.Text("Body")
+				Footer("Read")
+			})
+		})
+	}, 400, 200)
+	header, ok := tt.Find("Sender")
+	if !ok {
+		t.Fatal("header not found")
+	}
+	footer, ok := tt.Find("Read")
+	if !ok {
+		t.Fatal("footer not found")
+	}
+	if header.X >= footer.X {
+		t.Fatalf("header x=%v should precede end-aligned footer x=%v", header.X, footer.X)
+	}
+}
