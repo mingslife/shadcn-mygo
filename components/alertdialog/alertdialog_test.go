@@ -123,19 +123,22 @@ func TestMetrics(t *testing.T) {
 	if !ok {
 		t.Fatal("the dialog is not drawn")
 	}
-	if p := panel.Bounds; p.W != 384 || p.H != 169 {
-		t.Errorf("panel %v, want 384x169", p)
-	}
 	desc, ok := tt.Find("This action cannot be undone. This will permanently delete your account from our servers.")
 	if !ok {
 		t.Fatal("the description is not drawn")
 	}
-	b := panel.Bounds
-	// 2 lines at the 20 DIP text-sm line height, after the 16 padding,
-	// the 24 DIP title and the 6 gap, inside the 1 DIP border.
-	if desc.H != 40 {
-		t.Errorf("description height %v, want 40 (two 20 DIP lines)", desc.H)
+	// The description wraps to whole 20 DIP text-sm lines; how many depends on
+	// the platform's font. Everything else in the panel adds 129 DIPs: the 1
+	// DIP border, 16 padding, the 24 DIP title, the 6 gap, the 16 gap before
+	// the footer, the 65 DIP footer (1 border + 16 + 32 + 16) and the 1 DIP
+	// bottom border.
+	if desc.H < 20 || int(desc.H)%20 != 0 {
+		t.Errorf("description height %v, want a positive multiple of 20", desc.H)
 	}
+	if p := panel.Bounds; p.W != 384 || p.H != desc.H+129 {
+		t.Errorf("panel %v, want 384x%v", p, desc.H+129)
+	}
+	b := panel.Bounds
 	if desc.X != b.X+17 || desc.Y != b.Y+47 || desc.W != 350 {
 		t.Errorf("description %v, want x %v y %v w 350", desc, b.X+17, b.Y+47)
 	}
@@ -186,8 +189,9 @@ func TestSmallMediaSpacing(t *testing.T) {
 	if want := b.Y + 101; desc.Y != want {
 		t.Errorf("description y %v, want %v", desc.Y, want)
 	}
-	if desc.H != 40 {
-		t.Errorf("description height %v, want 40", desc.H)
+	// The line count depends on the platform's font; each line is 20 DIPs.
+	if desc.H < 20 || int(desc.H)%20 != 0 {
+		t.Errorf("description height %v, want a positive multiple of 20", desc.H)
 	}
 }
 

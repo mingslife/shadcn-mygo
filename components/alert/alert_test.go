@@ -68,6 +68,10 @@ func TestActionClearsText(t *testing.T) {
 	if title.X != 11 || title.W != 364 {
 		t.Errorf("title rect %+v, want x 11, width 364 (448 - 2 border - 10 padding - 72)", title)
 	}
+	desc, ok := tt.Find("Enable it under your profile settings to get started.")
+	if !ok {
+		t.Fatal("the description is not drawn")
+	}
 	button, ok := tt.Find("Enable")
 	if !ok {
 		t.Fatal("the action is not drawn")
@@ -76,7 +80,9 @@ func TestActionClearsText(t *testing.T) {
 		t.Errorf("action right edge %v, want at most %v", right, 448-1-8)
 	}
 	b := e.LayoutBounds()
-	if want := float32(16 + 2 + title.H + 2 + 20); b.H != want {
+	// The description wraps to whole 20 DIP lines, whose count depends on the
+	// platform's font.
+	if want := float32(16 + 2 + title.H + 2 + desc.H); b.H != want {
 		t.Errorf("alert height %v, want %v", b.H, want)
 	}
 }
