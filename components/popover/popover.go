@@ -93,17 +93,19 @@ func Popover(anchor ui.Element, open *ui.Signal[bool], p Props, content func()) 
 		if rtl {
 			panel.Direction(ui.RightToLeft)
 		}
+		// cn-popover-content: bg-popover, rounded-lg, p-2.5, gap-2.5, text-sm,
+		// ring-foreground/10 (a spread shadow, so it takes no layout) and
+		// shadow-md.
 		attrs := []s.Attr{
 			s.Gap(10),
 			s.Radius(tk.Radius),
-			s.Background(tk.Background),
-			s.TextColor(tk.Foreground),
-			s.BorderWidth(1),
-			s.BorderColor(tk.Foreground.Alpha(0.1)),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 			s.FontSize(14),
 			s.Shadow(
-				s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)},
-				s.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -1, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 2, Blur: 4, Spread: -2, Color: s.RGBA(0, 0, 0, 0.1)},
 			),
 			ui.Animate(entrance),
 			s.Enter(s.Opacity(0), s.Y(-4), s.Scale(0.95)),

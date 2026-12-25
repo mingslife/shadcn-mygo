@@ -263,32 +263,39 @@ func grid(date *ui.Signal[time.Time], p Props) ui.Element {
 				}
 			}
 
-			nav := ui.Row().Style(style.Width(style.Fill), style.Height(cell), style.Align(style.Center))
-			nav.Children(func() {
-				navButton(rmd, cell, rtl, -1, shift)
-				if n == 1 {
+			if n == 1 {
+				nav := ui.Row().Style(style.Width(style.Fill), style.Height(cell), style.Align(style.Center))
+				nav.Children(func() {
+					navButton(rmd, cell, rtl, -1, shift, false)
 					ui.Box().Style(style.Width(style.Fill), style.Height(cell), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 						caption(tk, rmd, loc, base, jy, jm, p, st, setMonth)
 					})
-				} else {
-					ui.Box().Style(style.Width(style.Fill))
-				}
-				navButton(rmd, cell, rtl, 1, shift)
-			})
-			if n == 1 {
+					navButton(rmd, cell, rtl, 1, shift, false)
+				})
 				monthGrid(rmd, cell, loc, monthStart(0), now, selDate, rs, re, p, pick)
 				return
 			}
-			ui.Row().Style(style.Gap(16), style.Align(style.Start)).Children(func() {
-				for i := 0; i < n; i++ {
-					m := monthStart(i)
-					ui.Column().Style(style.Gap(16)).Children(func() {
+			// Several months sit side by side, as DayPicker's md:flex-row months:
+			// each has its own caption row and grid, while the prev/next chevrons
+			// overlay the caption row's outer ends (nav is absolute inset-x-0
+			// top-0).
+			captionRow := ui.Row().Style(style.Width(style.Fill), style.Height(cell), style.Align(style.Center), style.Position(style.Relative))
+			captionRow.Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Height(cell), style.Align(style.Center), style.Gap(16)).Children(func() {
+					for i := 0; i < n; i++ {
+						m := monthStart(i)
 						y, mo, _ := g2j(m)
-						ui.Row().Style(style.Width(style.Fill), style.Height(cell), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.Row().Style(style.Width(7*cell), style.Height(cell), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 							caption(tk, rmd, loc, m, y, mo, p, st, setMonth)
 						})
-						monthGrid(rmd, cell, loc, m, now, selDate, rs, re, p, pick)
-					})
+					}
+				})
+				navButton(rmd, cell, rtl, -1, shift, true)
+				navButton(rmd, cell, rtl, 1, shift, true)
+			})
+			ui.Row().Style(style.Gap(16), style.Align(style.Start)).Children(func() {
+				for i := 0; i < n; i++ {
+					monthGrid(rmd, cell, loc, monthStart(i), now, selDate, rs, re, p, pick)
 				}
 			})
 		})
@@ -298,13 +305,23 @@ func grid(date *ui.Signal[time.Time], p Props) ui.Element {
 
 // navButton draws one ghost chevron; dir -1 goes back, +1 forward. In RTL the
 // chevrons mirror, as the reading direction flips which way months flow.
-func navButton(rmd, cell float32, rtl bool, dir int, shift func(int)) {
-	b := ui.ButtonBase().Style(
+// Overlay places it absolutely at the start or end of a month caption row.
+func navButton(rmd, cell float32, rtl bool, dir int, shift func(int), overlay bool) {
+	attrs := []style.Attr{
 		style.Width(cell), style.Height(cell), style.Align(style.Center), style.Justify(style.Center),
 		style.Radius(rmd), style.Cursor(style.CursorPointer), style.Background(style.Transparent),
 		style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
 		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Accent }))),
-	).FocusRing(false)
+	}
+	if overlay {
+		attrs = append(attrs, style.Position(style.Absolute), style.Top(0))
+		if (dir < 0) != rtl {
+			attrs = append(attrs, style.Left(0))
+		} else {
+			attrs = append(attrs, style.Right(0))
+		}
+	}
+	b := ui.ButtonBase().Style(attrs...).FocusRing(false)
 	if dir < 0 {
 		b.Label("Previous month")
 	} else {
@@ -475,9 +492,14 @@ func monthGrid(rmd, cell float32, loc locale, first time.Time, now time.Time, se
 			if p.ShowWeekNumber {
 				ui.Box().Style(style.Width(cell))
 			}
+			// The weekday row is 22 high on a bordered calendar and 18 on the
+			// plain one, as DayPicker's thead in the docs' examples.
+			weekdayH := float32(18)
+			if p.Bordered {
+				weekdayH = 22
+			}
 			for i := 0; i < 7; i++ {
-				// The weekday row is 22 high, aligning the first week at 83.
-				ui.Box().Style(style.Width(cell), style.Height(22), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Box().Style(style.Width(cell), style.Height(weekdayH), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Text(loc.weekdays[(loc.weekStart+i)%7]).Style(style.FontSize(12.8), style.TextColor(muted), style.SingleLine(true))
 				})
 			}

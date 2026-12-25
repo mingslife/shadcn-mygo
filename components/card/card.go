@@ -52,8 +52,8 @@ func With(p Props, content func()) ui.Element {
 	tk := theme.TokensOf()
 	s := spacingOf(p)
 	// cn-card: bg-card, text-card-foreground, rounded-xl, ring-1
-	// foreground/10 (a 1px border here, so it takes the same room).
-	e := ui.Column().Style(style.Gap(s), style.Padding(s, 0, s, 0), style.Radius(tk.Radius+4), style.Overflow(style.Clip), style.Background(tk.Card), style.BorderWidth(1), style.BorderColor(tk.Foreground.Alpha(0.1)), style.TextColor(tk.Foreground), style.FontSize(14), style.NoShrink(true))
+	// foreground/10 (a spread shadow, so it takes no layout).
+	e := ui.Column().Style(style.Gap(s), style.Padding(s, 0, s, 0), style.Radius(tk.Radius+4), style.Overflow(style.Clip), style.Background(tk.Card), style.Shadow(style.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })}), style.TextColor(tk.Foreground), style.FontSize(14), style.NoShrink(true))
 	spacings = append(spacings, s)
 	e.Children(content)
 	spacings = spacings[:len(spacings)-1]
@@ -71,23 +71,38 @@ func Header(title, description string) ui.Element {
 func HeaderAction(title, description string, action func()) ui.Element {
 	tk := theme.TokensOf()
 	s := spacing()
-	e := ui.Column().Style(style.Gap(4), style.Padding(0, s, 0, s))
-	e.Children(func() {
-		// Center across only: the title stays at the leading edge, as shadcn's
-		// CardTitle, even when the row stretches to the card's width.
-		row := ui.Row().Style(style.Align(style.Center))
-		row.Children(func() {
-			if title != "" {
-				// text-base leading-snug (1.375)
-				ui.Text(title).Style(style.FontSize(16), style.LineHeight(1.375), style.FontWeight(500), style.TextColor(tk.Foreground))
-			}
-			if action != nil {
-				ui.Row().Style(style.Grow(1), style.Justify(style.End)).Children(action)
-			}
-		})
+	titleEl := func() {
+		if title != "" {
+			// text-base leading-snug (1.375)
+			ui.Text(title).Style(style.FontSize(16), style.LineHeight(1.375), style.FontWeight(500), style.TextColor(tk.Foreground))
+		}
+	}
+	descEl := func() {
 		if description != "" {
 			ui.Text(description).Style(style.FontSize(14), style.FixedLineHeight(20), style.FontWeight(400), style.TextColor(tk.MutedForeground))
 		}
+	}
+	e := ui.Column().Style(style.Padding(0, s, 0, s))
+	if action == nil {
+		e.Style(style.Gap(4))
+		e.Children(func() {
+			titleEl()
+			descEl()
+		})
+		return e
+	}
+	// CardHeader is a grid: has-data-[slot=card-action]:grid-cols-[1fr_auto].
+	// Title and description stack in the first column, so the description wraps
+	// before the action, which starts at the top of the second column
+	// (col-start-2 row-span-2 row-start-1 self-start).
+	e.Children(func() {
+		ui.Row().Style(style.Align(style.Start), style.Gap(4)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Gap(4), style.MinWidth(0)).Children(func() {
+				titleEl()
+				descEl()
+			})
+			ui.Row().Children(action)
+		})
 	})
 	return e
 }
@@ -120,14 +135,14 @@ func Footer(content func()) ui.Element {
 }
 
 // WithFooter adjusts a Card made by Card to sit flush above a Footer: no
-// bottom padding. The card keeps its full corners and border; Clip cuts
+// bottom padding. The card keeps its full corners and ring; Clip cuts
 // the Footer to them.
 func WithFooter(e ui.Element) ui.Element {
 	return e.Style(style.Padding(spacing(), 0, 0, 0))
 }
 
 // FooterCorners rounds a Footer's bottom corners just inside the card's
-// border, so the card's own border ring stays unbroken around them.
+// ring, so the card's own ring stays unbroken around them.
 func FooterCorners(e ui.Element) ui.Element {
 	tk := theme.TokensOf()
 	r := tk.Radius + 3

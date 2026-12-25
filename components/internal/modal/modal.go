@@ -25,11 +25,15 @@ const (
 
 var ease = ui.CubicBezier(0.4, 0, 0.2, 1)
 
-// Options tunes how a modal dismisses.
+// Options tunes how a modal dismisses and how its backdrop is painted.
 type Options struct {
 	// KeepOnOutside keeps the modal open on a press outside the panel, as
 	// shadcn's AlertDialog; Escape still closes it.
 	KeepOnOutside bool
+	// BlurSigma and DimAlpha override the frosted backdrop's blur radius and
+	// dim; zero uses the nova defaults (4, 0.1), as the rhea overlays' 0.3
+	// dim and blur-sm (8).
+	BlurSigma, DimAlpha float32
 }
 
 // Show shows a modal while open is true: a centered panel over a frosted dim,
@@ -90,6 +94,13 @@ func ShowWith(open *ui.Signal[bool], d time.Duration, draw func(panel ui.Element
 		})
 	})
 
+	blur, dimAlpha := o.BlurSigma, o.DimAlpha
+	if blur <= 0 {
+		blur = BlurSigma
+	}
+	if dimAlpha <= 0 {
+		dimAlpha = DimAlpha
+	}
 	ui.Show(shown, func() {
 		ui.Overlay(func() {
 			back := ui.Box().Style(
@@ -107,7 +118,7 @@ func ShowWith(open *ui.Signal[bool], d time.Duration, draw func(panel ui.Element
 			})
 			back.Draw(func(pt *ui.Painter, r ui.Rect) {
 				v := dim.Peek()
-				frost.Paint(pt, r, BlurSigma*v, DimAlpha*v)
+				frost.Paint(pt, r, blur*v, dimAlpha*v)
 			})
 			back.Children(func() {
 				panel := ui.Box().Role(ui.RoleDialog)

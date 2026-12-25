@@ -257,17 +257,27 @@ func Drawer(open *ui.Signal[bool], p Props, content func()) {
 			})
 
 			layer.Children(func() {
+				// cn-drawer-popup: bg-popover, rounded-[min(radius-4xl, 24)], border
+				// border-popover (dark:border-border), shadow-xl.
 				attrs := []style.Attr{
 					style.Position(style.Absolute),
-					style.Radius(min(24, tk.Radius+12)),
+					style.Radius(min(24, tk.Radius+16)),
 					style.Overflow(style.Clip),
 					style.MinHeight(0),
 					style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Popover })),
 					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground })),
 					style.FontSize(14),
 					style.BorderWidth(1),
-					style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Border })),
-					style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 25, Spread: -5, Color: style.RGBA(0, 0, 0, .18)}),
+					style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color {
+						if t.Dark {
+							return t.Border
+						}
+						return t.Popover
+					})),
+					style.Shadow(
+						style.BoxShadow{Y: 20, Blur: 25, Spread: -5, Color: style.RGBA(0, 0, 0, .1)},
+						style.BoxShadow{Y: 8, Blur: 10, Spread: -6, Color: style.RGBA(0, 0, 0, .1)},
+					),
 					style.Dynamic(func() style.Attr {
 						width, height, inset, maxHeight, points, _ := computeMetrics()
 						prog := progress.Get()
@@ -335,6 +345,11 @@ func Drawer(open *ui.Signal[bool], p Props, content func()) {
 						attrs = append(attrs, style.Padding(12, 0, 0, 0))
 					case Up:
 						attrs = append(attrs, style.Padding(0, 0, 12, 0))
+					case Left:
+						// The handle strip is at the trailing edge.
+						attrs = append(attrs, style.Padding(0, 12, 0, 0))
+					case Right:
+						attrs = append(attrs, style.Padding(0, 0, 0, 12))
 					}
 				}
 				panel = ui.Column().Style(attrs...).Role(ui.RoleDialog).Label(p.Title)
@@ -351,7 +366,12 @@ func Drawer(open *ui.Signal[bool], p Props, content func()) {
 
 				var handle ui.Element
 				panel.Children(func() {
+					// Vertical drawers center their header text, as the docs'
+					// group-data-[swipe-axis=y]/drawer-popup:text-center.
+					wasVertical := drawerVertical
+					drawerVertical = vertical
 					content()
+					drawerVertical = wasVertical
 					handle = swipeHandle(p, vertical)
 				})
 
@@ -515,22 +535,24 @@ func along(side SwipeDirection, distance float32) (x, y float32) {
 }
 
 func swipeHandle(p Props, vertical bool) ui.Element {
+	// cn-drawer-swipe-handle: a 12-DIP strip (h-3 or w-3) holding the 100×6 bar,
+	// centered along the strip and at its content-facing edge: items-end for
+	// down, items-start for up, justify-start for left and justify-end for
+	// right.
 	attrs := []style.Attr{
 		style.Position(style.Absolute),
 		style.NoShrink(true),
-		style.Align(style.Center),
-		style.Justify(style.Center),
 		style.Cursor(style.CursorGrab),
 	}
 	switch p.SwipeDirection {
 	case Up:
-		attrs = append(attrs, style.Bottom(0), style.Left(0), style.Right(0), style.Height(12))
+		attrs = append(attrs, style.Bottom(0), style.Left(0), style.Right(0), style.Height(12), style.Align(style.Start), style.Justify(style.Center))
 	case Left:
-		attrs = append(attrs, style.Right(0), style.Top(0), style.Bottom(0), style.Width(12))
+		attrs = append(attrs, style.Right(0), style.Top(0), style.Bottom(0), style.Width(12), style.Align(style.Center), style.Justify(style.Start))
 	case Right:
-		attrs = append(attrs, style.Left(0), style.Top(0), style.Bottom(0), style.Width(12))
+		attrs = append(attrs, style.Left(0), style.Top(0), style.Bottom(0), style.Width(12), style.Align(style.Center), style.Justify(style.End))
 	default:
-		attrs = append(attrs, style.Top(0), style.Left(0), style.Right(0), style.Height(12))
+		attrs = append(attrs, style.Top(0), style.Left(0), style.Right(0), style.Height(12), style.Align(style.End), style.Justify(style.Center))
 	}
 	e := ui.Box().Style(attrs...)
 	if p.ShowSwipeHandle && p.StackDepth == 0 {
@@ -552,15 +574,25 @@ func swipeHandle(p Props, vertical bool) ui.Element {
 
 func abs(v float32) float32 { return max(v, -v) }
 
-// Header builds the title and description block.
+// drawerVertical reports the axis of the drawer whose content is being built,
+// so Header can center vertical drawers' titles as the docs do.
+var drawerVertical bool
+
+// Header builds the title and description block: gap 6, p-4 pb-0 (md:gap-1.5),
+// centered on vertical drawers and left-aligned on side drawers.
 func Header(title, description string) ui.Element {
-	return ui.Column().Style(style.NoShrink(true), style.Gap(4), style.Padding(16, 16, 0, 16)).Children(func() {
-		ui.Text(title).Style(style.FontSize(16), style.FontWeight(500))
+	var center []style.Attr
+	if drawerVertical {
+		center = append(center, style.TextAlign(style.Center))
+	}
+	return ui.Column().Style(style.NoShrink(true), style.Gap(6), style.Padding(16, 16, 0, 16)).Children(func() {
+		ui.Text(title).Style(append([]style.Attr{style.FontSize(16), style.FontWeight(500), style.LineHeight(1.5)}, center...)...)
 		if description != "" {
-			ui.Text(description).Style(
+			ui.Text(description).Style(append([]style.Attr{
 				style.FontSize(14),
+				style.FixedLineHeight(20),
 				style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
-			)
+			}, center...)...)
 		}
 	})
 }

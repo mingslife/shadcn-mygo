@@ -57,17 +57,19 @@ func Menu(trigger ui.Element, open *ui.Signal[bool], p Props, content func()) {
 		if rtl {
 			panel.Direction(ui.RightToLeft)
 		}
+		// cn-dropdown-menu-content: min-w-32 (128), rounded-lg, p-1, bg-popover,
+		// ring-foreground/10 (a spread shadow, so it takes no layout) and
+		// shadow-md.
 		attrs := []s.Attr{
 			s.Padding(4),
 			s.Radius(tk.Radius),
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 			s.FontSize(14),
-			s.BorderWidth(1),
-			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
 			s.Shadow(
-				s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)},
-				s.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -1, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 2, Blur: 4, Spread: -2, Color: s.RGBA(0, 0, 0, 0.1)},
 			),
 			ui.Animate(&entrance),
 			s.Enter(s.Y(-4), s.Opacity(0), s.Scale(0.95)),
@@ -82,7 +84,7 @@ func Menu(trigger ui.Element, open *ui.Signal[bool], p Props, content func()) {
 		panel.Children(func() {
 			// The layer flips to the side with more room (4 DIPs clear of the
 			// window's edge, 4 DIPs off the trigger); cap the list to that room
-			// less the panel's p-1 and 1px border, so it scrolls inside.
+			// less the panel's p-1, so it scrolls inside.
 			room := func() float32 {
 				h := winSize.Get().Height
 				r := trigger.Bounds()
@@ -90,7 +92,7 @@ func Menu(trigger ui.Element, open *ui.Signal[bool], p Props, content func()) {
 			}
 			ui.ScrollView().Style(
 				s.Width(s.Fill),
-				s.MaxHeight(func() s.Length { return s.Px(max(24, room()-10)) }),
+				s.MaxHeight(func() s.Length { return s.Px(max(24, room()-8)) }),
 			).Scrollbars(false).Children(content)
 		})
 	}, place)
@@ -372,6 +374,8 @@ func SubMenuWith(label string, open *ui.Signal[bool], p SubMenuProps, content fu
 		if minW == 0 {
 			minW = 96
 		}
+		// cn-dropdown-menu-sub-content: min-w-24 (96), rounded-lg, p-1,
+		// ring-foreground/10 and shadow-lg.
 		panel.Role(ui.RoleMenu).Style(
 			s.MinWidth(minW),
 			s.Padding(4),
@@ -379,9 +383,11 @@ func SubMenuWith(label string, open *ui.Signal[bool], p SubMenuProps, content fu
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
 			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
 			s.FontSize(14),
-			s.BorderWidth(1),
-			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })),
-			s.Shadow(s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)}),
+			s.Shadow(
+				s.BoxShadow{Spread: 1, Color: theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground.Alpha(0.1) })},
+				s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: s.RGBA(0, 0, 0, 0.1)},
+			),
 			ui.Animate(&entrance),
 			s.Enter(s.Y(-4), s.Opacity(0), s.Scale(0.95)),
 			s.Exit(s.Y(-4), s.Opacity(0), s.Scale(0.95)),
