@@ -538,7 +538,7 @@ func swipeHandle(p Props, vertical bool) ui.Element {
 	// cn-drawer-swipe-handle: a 12-DIP strip (h-3 or w-3) holding the 100×6 bar,
 	// centered along the strip and at its content-facing edge: items-end for
 	// down, items-start for up, justify-start for left and justify-end for
-	// right.
+	// right. The strip is a column, so Align runs across it and Justify along.
 	attrs := []style.Attr{
 		style.Position(style.Absolute),
 		style.NoShrink(true),
@@ -546,13 +546,13 @@ func swipeHandle(p Props, vertical bool) ui.Element {
 	}
 	switch p.SwipeDirection {
 	case Up:
-		attrs = append(attrs, style.Bottom(0), style.Left(0), style.Right(0), style.Height(12), style.Align(style.Start), style.Justify(style.Center))
+		attrs = append(attrs, style.Bottom(0), style.Left(0), style.Right(0), style.Height(12), style.Align(style.Center), style.Justify(style.Start))
 	case Left:
-		attrs = append(attrs, style.Right(0), style.Top(0), style.Bottom(0), style.Width(12), style.Align(style.Center), style.Justify(style.Start))
+		attrs = append(attrs, style.Right(0), style.Top(0), style.Bottom(0), style.Width(12), style.Align(style.Start), style.Justify(style.Center))
 	case Right:
-		attrs = append(attrs, style.Left(0), style.Top(0), style.Bottom(0), style.Width(12), style.Align(style.Center), style.Justify(style.End))
+		attrs = append(attrs, style.Left(0), style.Top(0), style.Bottom(0), style.Width(12), style.Align(style.End), style.Justify(style.Center))
 	default:
-		attrs = append(attrs, style.Top(0), style.Left(0), style.Right(0), style.Height(12), style.Align(style.End), style.Justify(style.Center))
+		attrs = append(attrs, style.Top(0), style.Left(0), style.Right(0), style.Height(12), style.Align(style.Center), style.Justify(style.End))
 	}
 	e := ui.Box().Style(attrs...)
 	if p.ShowSwipeHandle && p.StackDepth == 0 {
