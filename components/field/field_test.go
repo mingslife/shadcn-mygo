@@ -229,6 +229,31 @@ func TestResponsiveAndEmptyError(t *testing.T) {
 	}
 }
 
+func TestNovaFieldSpacing(t *testing.T) {
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		Group(func() {
+			Root(Vertical, func() {
+				ui.Text("First").Style(s.FixedLineHeight(20))
+				ui.Text("Second").Style(s.FixedLineHeight(20))
+			})
+			ui.Text("Third").Style(s.FixedLineHeight(20))
+		})
+	}, 320, 200)
+	first, ok1 := tt.Find("First")
+	second, ok2 := tt.Find("Second")
+	third, ok3 := tt.Find("Third")
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatal("field content missing")
+	}
+	if gap := second.Y - first.Y - first.H; gap < 7.9 || gap > 8.1 {
+		t.Fatalf("field gap = %v, want 8", gap)
+	}
+	if gap := third.Y - second.Y - second.H; gap < 19.9 || gap > 20.1 {
+		t.Fatalf("group gap = %v, want 20", gap)
+	}
+}
+
 func TestResponsiveRootLayout(t *testing.T) {
 	for _, width := range []float32{250, 450} {
 		t.Run(map[float32]string{250: "narrow", 450: "wide"}[width], func(t *testing.T) {

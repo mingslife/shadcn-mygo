@@ -73,7 +73,7 @@ func Field(p Props, control func() ui.Element) ui.Element {
 			}
 		}
 		var ctrl ui.Element
-		body := ui.Column().Style(s.Gap(6), s.MinWidth(0))
+		body := ui.Column().Style(s.Gap(8), s.MinWidth(0))
 		if p.Horizontal {
 			body.Style(s.Grow(1))
 		} else {
@@ -104,7 +104,7 @@ func root(orientation Orientation) ui.Element {
 	if orientation == Horizontal {
 		return ui.Row().Style(s.Gap(8), s.Align(s.Start), s.Width(s.Fill)).Role(ui.RoleGroup)
 	}
-	return ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Role(ui.RoleGroup)
+	return ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Role(ui.RoleGroup)
 }
 
 // Root is a composable field layout. Bind a Label to its control explicitly
@@ -119,7 +119,7 @@ func Root(orientation Orientation, content func()) ui.Element {
 // Content groups a field's label, description or other content. In a
 // horizontal Root it takes the remaining width.
 func Content(content func()) ui.Element {
-	e := ui.Column().Style(s.Gap(4), s.Grow(1), s.MinWidth(0))
+	e := ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0))
 	e.Children(content)
 	return e
 }
@@ -136,7 +136,7 @@ func Title(text string) ui.Element {
 
 // Description draws helper text; it is not automatically bound in Root.
 func Description(text string, disabled bool) ui.Element {
-	e := ui.Text(text).Style(s.FontSize(13), s.TextColor(theme.TokensOf().MutedForeground))
+	e := ui.Text(text).Style(s.FontSize(14), s.LineHeight(1.5), s.TextColor(theme.TokensOf().MutedForeground))
 	if disabled {
 		e.Style(ui.LiveOpacity(0.5))
 	}
@@ -149,7 +149,7 @@ func Error(text string) ui.Element {
 	if text == "" {
 		return ui.Element{}
 	}
-	return ui.Text(text).Style(s.FontSize(13), s.TextColor(theme.TokensOf().Destructive)).Role(ui.RoleAlert)
+	return ui.Text(text).Style(s.FontSize(14), s.TextColor(theme.TokensOf().Destructive)).Role(ui.RoleAlert)
 }
 
 // Legend draws the visual heading for a Set or other grouping.
@@ -164,16 +164,16 @@ func Separator(text string) ui.Element {
 	e.Children(func() {
 		ui.Box().Style(s.Height(1), s.Grow(1), s.Background(tk.Border))
 		if text != "" {
-			ui.Text(text).Style(s.FontSize(13), s.TextColor(tk.MutedForeground))
+			ui.Text(text).Style(s.FontSize(14), s.TextColor(tk.MutedForeground))
 			ui.Box().Style(s.Height(1), s.Grow(1), s.Background(tk.Border))
 		}
 	})
 	return e
 }
 
-// Group stacks fields with gap 16.
+// Group stacks fields with gap 20.
 func Group(content func()) ui.Element {
-	e := ui.Column().Style(s.Gap(16), s.Width(s.Fill))
+	e := ui.Column().Style(s.Gap(20), s.Width(s.Fill))
 	e.Children(content)
 	return e
 }
@@ -210,7 +210,7 @@ func SetWith(p SetProps, content func()) ui.Element {
 			})
 		}
 		if content != nil {
-			ui.Column().Style(s.Gap(16), s.Width(s.Fill)).Children(content)
+			ui.Column().Style(s.Gap(20), s.Width(s.Fill)).Children(content)
 		}
 	})
 	return e
