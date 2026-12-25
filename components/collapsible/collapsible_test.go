@@ -4,25 +4,24 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-// The composed parts toggle from a styled trigger and reveal the panel.
 func TestPartsToggle(t *testing.T) {
-	open := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
+	open := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			var p Parts
-			ui.Row(c).FillWidth().Children(func() {
-				ui.Text(c, "Order #4189").Grow(1).FontSize(14)
-				p = New(c, &open)
-				p.Trigger().Label("Toggle details").Size(32, 32).Center().
-					Cursor(ui.CursorPointer)
+			ui.Row().Style(s.Width(s.Fill)).Children(func() {
+				ui.Text("Order #4189").Style(s.Grow(1), s.FontSize(14))
+				p = New(open)
+				p.Trigger().Label("Toggle details").Style(s.Width(32), s.Height(32), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
 			})
 			p.Content(func() {
-				ui.Text(c, "Shipping address").FontSize(14)
+				ui.Text("Shipping address").Style(s.FontSize(14))
 			})
 		})
 	}, 360, 240)
@@ -33,7 +32,7 @@ func TestPartsToggle(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	if !open {
+	if !open.Get() {
 		t.Fatal("trigger did not open")
 	}
 	if !tt.HasText("Shipping address") {
@@ -43,7 +42,7 @@ func TestPartsToggle(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(300 * time.Millisecond)
-	if open || tt.HasText("Shipping address") {
+	if open.Get() || tt.HasText("Shipping address") {
 		t.Fatal("trigger did not close")
 	}
 }

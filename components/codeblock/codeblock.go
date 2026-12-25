@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -43,7 +44,7 @@ type blockCtx struct {
 	p         Props
 	hasHeader bool
 	capped    bool
-	block     ui.Element
+	hovered   *ui.Signal[bool]
 }
 
 var blocks []*blockCtx
@@ -56,12 +57,12 @@ func current() *blockCtx {
 }
 
 // CodeBlock draws the default box; build Header, Content and Footer inside.
-func CodeBlock(c *ui.Context, content func()) ui.Element {
-	return With(c, Props{}, content)
+func CodeBlock(content func()) ui.Element {
+	return With(Props{}, content)
 }
 
 // surfaceOf is the block's fill: muted, or a destructive wash for errors.
-func surfaceOf(tk *theme.Tokens, p Props) ui.Color {
+func surfaceOf(tk *theme.Tokens, p Props) style.Color {
 	if p.Destructive {
 		wash := float32(0.05)
 		if tk.Dark {
@@ -74,15 +75,18 @@ func surfaceOf(tk *theme.Tokens, p Props) ui.Color {
 
 // With draws the box under p: the rounded surface holding the parts. No
 // border — the surface alone carries the block, as the docs' panel.
-func With(c *ui.Context, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	surface := surfaceOf(tk, p)
+func With(p Props, content func()) ui.Element {
 	radius := float32(16)
 	if p.Small {
 		radius = 12
 	}
-	e := ui.Column(c).Gap(0).FillWidth().Radius(radius).Clip().Background(surface)
-	ctx := &blockCtx{p: p, block: e}
+	hovered := ui.NewSignal(false)
+	e := ui.Column().Style(
+		style.Gap(0), style.Width(style.Fill), style.Radius(radius), style.Overflow(style.Clip),
+		style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return surfaceOf(t, p) })),
+	)
+	e.OnHover(func(in bool) { hovered.Set(in) })
+	ctx := &blockCtx{p: p, hovered: hovered}
 	blocks = append(blocks, ctx)
 	e.Children(content)
 	blocks = blocks[:len(blocks)-1]
@@ -103,8 +107,7 @@ func metricsOf(small bool) metrics {
 
 // Header draws the title row: an optional icon, the file's name, and the
 // actions at the end. A long title truncates.
-func Header(c *ui.Context, title string, icon *ui.SVG, actions func()) ui.Element {
-	tk := theme.TokensOf(c)
+func Header(title string, icon *ui.SVG, actions func()) ui.Element {
 	ctx := current()
 	p := Props{}
 	if ctx != nil {
@@ -112,22 +115,26 @@ func Header(c *ui.Context, title string, icon *ui.SVG, actions func()) ui.Elemen
 		ctx.hasHeader = true
 	}
 	m := metricsOf(p.Small)
-	fg := tk.Foreground
-	if p.Destructive {
-		fg = tk.Destructive
-	}
-	e := ui.Row(c).AlignItems(ui.Center).Gap(8).PaddingX(m.px).PaddingTop(m.pt).
-		FillWidth().Shrink(0)
+	fg := theme.Adaptive(func(t *theme.Tokens) style.Color {
+		if p.Destructive {
+			return t.Destructive
+		}
+		return t.Foreground
+	})
+	e := ui.Row().Style(style.Align(style.Center), style.Gap(8), style.Padding(m.pt, m.px, 0, m.px), style.Width(style.Fill), style.NoShrink(true))
 	e.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Grow(1).MinWidth(0).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Grow(1), style.MinWidth(0)).Children(func() {
 			if icon != nil {
-				ui.Icon(c, icon).FontSize(m.glyph).TextColor(tk.MutedForeground).Shrink(0)
+				ui.Icon(icon).Style(
+					style.FontSize(m.glyph),
+					style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+					style.NoShrink(true),
+				)
 			}
-			ui.Text(c, title).SingleLine().FontSize(m.titleSize).FontWeight(500).
-				TextColor(fg)
+			ui.Text(title).Style(style.SingleLine(true), style.FontSize(m.titleSize), style.FontWeight(500), style.TextColor(fg))
 		})
 		if actions != nil {
-			ui.Row(c).AlignItems(ui.Center).Gap(4).Shrink(0).Children(actions)
+			ui.Row().Style(style.Align(style.Center), style.Gap(4), style.NoShrink(true)).Children(actions)
 		}
 	})
 	return e
@@ -135,78 +142,96 @@ func Header(c *ui.Context, title string, icon *ui.SVG, actions func()) ui.Elemen
 
 // FloatingActions floats the actions at the block's top end, shown while
 // the block is hovered, as CodeBlockActions directly inside CodeBlock.
-func FloatingActions(c *ui.Context, actions func()) ui.Element {
-	tk := theme.TokensOf(c)
+func FloatingActions(actions func()) {
 	ctx := current()
-	if ctx == nil || !ctx.block.Hovered() {
-		return ui.Element{}
+	if ctx == nil || ctx.hovered == nil {
+		return
 	}
 	off := float32(12)
 	if ctx.p.Small {
 		off = 8
 	}
-	e := ui.Row(c).Absolute().Top(off).End(off).AlignItems(ui.Center).Gap(4).
-		Padding(2).Radius(8).Background(tk.Background).
-		Border(1, tk.Foreground.Alpha(0.1))
-	e.Children(actions)
-	return e
+	ui.Show(ctx.hovered, func() {
+		ui.Row().Style(
+			style.Position(style.Absolute), style.Top(off), style.InsetEnd(off),
+			style.Align(style.Center), style.Gap(4), style.Padding(2), style.Radius(8),
+			style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Background })),
+			style.BorderWidth(1),
+			style.BorderColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.1) })),
+		).Children(actions)
+	})
 }
 
 // actionShell builds the header action's box: a 24px fully-rounded ghost
 // button with a foreground wash on hover — the same shell wrap, download
 // and copy share, so their size, color and hover match.
-func actionShell(c *ui.Context, title string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Row(c).Size(24, 24).Center().Radius(12).
-		Cursor(ui.CursorPointer).FocusRing(false).Shrink(0).Label(title)
-	if e.Hovered() {
-		wash := float32(0.05)
-		if tk.Dark {
-			wash = 0.1
-		}
-		e.Background(tk.Foreground.Alpha(wash))
-	}
-	return e
+func actionShell(title string) ui.Element {
+	return ui.Row().Style(
+		style.Width(24), style.Height(24), style.Align(style.Center), style.Justify(style.Center),
+		style.Radius(12), style.Cursor(style.CursorPointer), style.NoShrink(true),
+		style.Hover(style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color {
+			if t.Dark {
+				return t.Foreground.Alpha(0.1)
+			}
+			return t.Foreground.Alpha(0.05)
+		}))),
+	).FocusRing(false).Label(title)
 }
 
 // ActionButton draws a circular ghost icon action, as the wrap or download
-// button in the header; the caller reads Clicked on the returned element.
-// Its icon matches CopyButton's: 14px, in the muted-foreground color.
-func ActionButton(c *ui.Context, icon *ui.SVG, title string) ui.Element {
-	tk := theme.TokensOf(c)
-	e := actionShell(c, title)
+// button in the header; attach OnClick on the returned element.
+func ActionButton(icon *ui.SVG, title string) ui.Element {
+	e := actionShell(title)
 	e.Children(func() {
-		ui.Icon(c, icon).FontSize(14).TextColor(tk.MutedForeground)
+		ui.Icon(icon).Style(
+			style.FontSize(14),
+			style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+		)
 	})
 	return e
 }
 
 // CopyButton draws the ghost copy action: it puts value on the clipboard
-// and shows a check for two seconds. Copied reports the click.
-func CopyButton(c *ui.Context, value string) (ui.Element, bool) {
-	tk := theme.TokensOf(c)
-	e := actionShell(c, "Copy")
-	until := ui.Local(e, "copiedUntil", func() time.Time { return time.Time{} })
-	copied := c.Now().Before(*until)
-	if copied {
-		c.After(time.Until(*until))
-	}
-	clicked := e.Clicked()
-	if clicked {
-		c.WriteClipboard(value)
-		*until = c.Now().Add(2 * time.Second)
-		copied = true
-		c.After(2 * time.Second)
-	}
-	icon := copyIcon
-	if copied {
-		icon = checkIcon
-		e.Label("Copied")
-	}
-	e.Children(func() {
-		ui.Icon(c, icon).FontSize(14).TextColor(tk.MutedForeground)
+// and shows a check for two seconds.
+func CopyButton(value string) ui.Element {
+	c := ui.Current()
+	copied := ui.NewSignal(false)
+	var cancel func()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
 	})
-	return e, clicked
+
+	e := actionShell("Copy")
+	e.Label(func() string {
+		if copied.Get() {
+			return "Copied"
+		}
+		return "Copy"
+	})
+	e.OnClick(func() {
+		c.WriteClipboard(value)
+		copied.Set(true)
+		if cancel != nil {
+			cancel()
+		}
+		cancel = c.After(2*time.Second, func() {
+			copied.Set(false)
+		})
+	})
+	e.Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if copied.Get() {
+				return checkIcon
+			}
+			return copyIcon
+		}).Style(
+			style.FontSize(14),
+			style.TextColor(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })),
+		)
+	})
+	return e
 }
 
 // ContentProps configures the code lines.
@@ -224,8 +249,7 @@ type ContentProps struct {
 }
 
 // Content draws the code: one monospaced line per newline of code.
-func Content(c *ui.Context, code string, p ContentProps) ui.Element {
-	tk := theme.TokensOf(c)
+func Content(code string, p ContentProps) ui.Element {
 	ctx := current()
 	bp := Props{}
 	hasHeader := false
@@ -237,10 +261,14 @@ func Content(c *ui.Context, code string, p ContentProps) ui.Element {
 	if start == 0 {
 		start = 1
 	}
-	fg := tk.Foreground
-	if bp.Destructive {
-		fg = tk.Destructive
-	}
+	fg := theme.Adaptive(func(t *theme.Tokens) style.Color {
+		if bp.Destructive {
+			return t.Destructive
+		}
+		return t.Foreground
+	})
+	muted := theme.Adaptive(func(t *theme.Tokens) style.Color { return t.MutedForeground })
+	destructive := theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Destructive })
 	pt := m.pt
 	if hasHeader {
 		pt = 8
@@ -255,72 +283,61 @@ func Content(c *ui.Context, code string, p ContentProps) ui.Element {
 		gutter = max(24, float32(len(widest))*m.fontSize*0.62)
 	}
 	build := func() {
-		// user-select: the code drags a selection, Cmd+C copies it; the
-		// gutter and diff markers stay out, so the copy is clean.
-		col := ui.Column(c).Gap(0).PaddingY(pt).PaddingBottom(m.pt).Shrink(0).Selectable()
+		colAttrs := []style.Attr{style.Gap(0), style.Padding(pt, 0, m.pt, 0), style.NoShrink(true)}
 		if p.Wrap {
-			col.FillWidth()
+			colAttrs = append(colAttrs, style.Width(style.Fill))
 		}
+		col := ui.Column().Style(colAttrs...).Selectable()
 		col.Children(func() {
 			for i, line := range lines {
 				i, line := i, line
-				row := ui.Row(c).Gap(12).PaddingX(m.px).Shrink(0)
+				rowAttrs := []style.Attr{style.Gap(12), style.Padding(0, m.px, 0, m.px), style.NoShrink(true)}
 				if st := p.States[i]; st != Plain {
 					switch st {
 					case Added, Highlighted:
-						row.Background(tk.Foreground.Alpha(0.05))
+						rowAttrs = append(rowAttrs, style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Foreground.Alpha(0.05) })))
 					case Removed:
-						row.Background(tk.Destructive.Alpha(0.1))
+						rowAttrs = append(rowAttrs, style.Background(theme.Adaptive(func(t *theme.Tokens) style.Color { return t.Destructive.Alpha(0.1) })))
 					}
 				}
+				row := ui.Row().Style(rowAttrs...)
 				row.Children(func() {
 					if st := p.States[i]; st == Added || st == Removed {
-						marker, mc := "+", tk.MutedForeground
+						marker, mc := "+", muted
 						if st == Removed {
-							marker, mc = "−", tk.Destructive
+							marker, mc = "−", destructive
 						}
-						ui.Text(c, marker).Absolute().Left(4).Font("monospace").
-							FontSize(m.fontSize).LineHeight(1.625).TextColor(mc).Unselectable()
+						ui.Text(marker).Style(style.Position(style.Absolute), style.Left(4), style.Font("monospace"), style.FontSize(m.fontSize), style.LineHeight(1.625), style.TextColor(mc)).Unselectable()
 					}
 					if p.LineNumbers {
-						ui.Text(c, strconv.Itoa(start+i)).SingleLine().Font("monospace").
-							FontSize(m.fontSize).LineHeight(1.625).
-							TextColor(tk.MutedForeground).Shrink(0).
-							Width(gutter).TextAlign(ui.End).Unselectable()
+						ui.Text(strconv.Itoa(start+i)).Style(style.SingleLine(true), style.Font("monospace"), style.FontSize(m.fontSize), style.LineHeight(1.625), style.TextColor(muted), style.NoShrink(true), style.Width(gutter), style.TextAlign(style.End)).Unselectable()
 					}
-					t := ui.Text(c, line).Font("monospace").FontSize(m.fontSize).
-						LineHeight(1.625).TextColor(fg)
+					tAttrs := []style.Attr{style.Font("monospace"), style.FontSize(m.fontSize), style.LineHeight(1.625), style.TextColor(fg)}
 					if p.Wrap {
-						t.Grow(1).MinWidth(0)
+						tAttrs = append(tAttrs, style.Grow(1), style.MinWidth(0))
 					} else {
-						// Full natural width: the row scrolls, no ellipsis.
-						t.SingleLine().Shrink(0)
+						tAttrs = append(tAttrs, style.SingleLine(true), style.Shrink(0))
 					}
+					ui.Text(line).Style(tAttrs...)
 				})
 			}
 		})
 	}
 	body := func() ui.Element {
 		if p.Wrap {
-			e := ui.Column(c).FillWidth()
+			e := ui.Column().Style(style.Width(style.Fill))
 			e.Children(build)
 			return e
 		}
-		// scroll-fade-x: long lines scroll sideways; the edges fade over
-		// the first and last 96px of scroll, the resting end stays crisp.
-		// The fade paints surface-colored gradients over the ends rather
-		// than masking: a mask composites every line on its own, and a
-		// dozen full-width code lines make each frame heavy; two gradient
-		// rects over the uniform surface look the same and stay cheap.
-		s := ui.ScrollHorizontal(c).FillWidth().Scrollbars(false)
-		state := ui.Local(s, "hscroll", func() ui.ScrollState { return ui.ScrollState{} })
+		s := ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill)).Scrollbars(false)
+		state := ui.NewScrollState()
 		s.TrackScroll(state)
 		s.Children(build)
-		surface := surfaceOf(tk, bp)
 		s.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			surface := theme.Adaptive(func(t *theme.Tokens) style.Color { return surfaceOf(t, bp) })
 			at := func(v float32) float32 { return max(0, min(1, v)) }
-			fs := at(state.X / 96)
-			fe := at((state.MaxX - state.X) / 96)
+			fs := at(state.X() / 96)
+			fe := at((state.MaxX() - state.X()) / 96)
 			w := min(0.12*r.W, 40)
 			if fs > 0 {
 				pt.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: w, H: r.H}, ui.LinearGradient{
@@ -339,8 +356,8 @@ func Content(c *ui.Context, code string, p ContentProps) ui.Element {
 		if ctx != nil {
 			ctx.capped = true
 		}
-		e := ui.Scroll(c).MaxHeight(p.MaxHeight).FillWidth().Shrink(0)
-		state := ui.Local(e, "scroll", func() ui.ScrollState { return ui.ScrollState{} })
+		e := ui.ScrollView().Style(style.MaxHeight(p.MaxHeight), style.Width(style.Fill), style.NoShrink(true))
+		state := ui.NewScrollState()
 		e.TrackScroll(state)
 		e.Children(func() { body() })
 		return e
@@ -349,17 +366,18 @@ func Content(c *ui.Context, code string, p ContentProps) ui.Element {
 }
 
 // Footer draws the bottom row, as the slot for a Show More button.
-func Footer(c *ui.Context, content func()) ui.Element {
+func Footer(content func()) ui.Element {
 	ctx := current()
 	small := ctx != nil && ctx.p.Small
 	m := metricsOf(small)
-	e := ui.Row(c).AlignItems(ui.Center).Gap(8).PaddingX(m.px).PaddingBottom(m.pt).
-		FillWidth().Shrink(0)
-	// Uncapped content keeps 16 of bottom padding; pull the footer up into
-	// it. A capped block scrolls to its edge, so the footer sits below.
-	if ctx == nil || !ctx.capped {
-		e.MarginTop(-8)
+	attrs := []style.Attr{
+		style.Align(style.Center), style.Gap(8),
+		style.Padding(0, m.px, m.pt, m.px), style.Width(style.Fill), style.NoShrink(true),
 	}
+	if ctx == nil || !ctx.capped {
+		attrs = append(attrs, style.Margin(-8, 0, 0, 0))
+	}
+	e := ui.Row().Style(attrs...)
 	e.Children(content)
 	return e
 }

@@ -6,7 +6,9 @@ import (
 	"math"
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -26,33 +28,50 @@ type Props struct {
 // thumb is size-3: the nova thumb is 12px, white with a ring-colored border.
 const thumb = 12
 
-// Slider draws the track and thumb for *value in [lo, hi]. Width comes from
-// the caller; Changed reports a new value.
-func Slider(c *ui.Context, value *float64, lo, hi float64, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.SliderBase(c, value, lo, hi).
-		Cursor(ui.CursorPointer).FocusRing(false)
+// Slider draws the track and thumb for value in [lo, hi]. Width comes from
+// the caller.
+func Slider(value *ui.Signal[float64], lo, hi float64, p Props) ui.Element {
+	tk := theme.TokensOf()
+	orient := ui.Horizontal
+	if p.Vertical {
+		orient = ui.Vertical
+	}
+	e := ui.SliderBase(value, lo, hi, ui.SliderOptions{Orientation: orient, Step: p.Step}).
+		Style(s.Cursor(s.CursorPointer)).FocusRing(false)
+	if p.Disabled {
+		// Disabled halves the opacity itself.
+		e.Disabled(true).Style(s.Cursor(s.CursorDefault))
+	}
 	if p.Vertical {
 		// The padding maps presses onto the thumb's edge-aligned travel;
 		// Draw still gets the full box for the track.
-		e.Vertical().Width(20).PaddingY(thumb / 2)
+		e.Style(s.Width(20), s.Padding(thumb/2, 0, thumb/2, 0))
 	} else {
-		e.Height(20).PaddingX(thumb / 2)
-	}
-	if p.Step > 0 {
-		e.Step(p.Step)
+		e.Style(s.Height(20), s.Padding(0, thumb/2, 0, thumb/2))
 	}
 	if p.Title != "" {
 		e.Label(p.Title)
 	}
-	if p.Disabled {
-		// Disabled halves the opacity itself.
-		e.Disabled(true)
-	}
-	hovered := (e.Hovered() || e.Pressed() || e.FocusVisible()) && !p.Disabled
-	rtl := c.Direction() == ui.RightToLeft
+
+	hovered := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	ring := ui.NewSignal(false)
+	e.OnHover(hovered.Set)
+	e.OnPress(pressed.Set)
+	ui.Watch(func() bool {
+		return !p.Disabled && (e.FocusVisible() || pressed.Get() || hovered.Get())
+	}, func(on, _ bool) { ring.Set(on) })
+	ui.Effect(func() {
+		value.Get()
+		ring.Get()
+		e.Repaint()
+	})
+
+	rtl := direction.RTL()
 	e.Draw(func(pt *ui.Painter, r ui.Rect) {
-		t := float32(max(0, min(1, (*value-lo)/(hi-lo))))
+		v := value.Peek()
+		showRing := ring.Peek()
+		t := float32(max(0, min(1, (v-lo)/(hi-lo))))
 		if p.Vertical {
 			// The track spans the full height; the thumb travels edge to
 			// edge, lo at the bottom.
@@ -62,7 +81,7 @@ func Slider(c *ui.Context, value *float64, lo, hi float64, p Props) ui.Element {
 			if t > 0 {
 				pt.Fill(ui.Rect{X: track.X, Y: cy, W: track.W, H: track.Y + track.H - cy}, tk.Primary, 2)
 			}
-			drawThumb(pt, tk, r.X+r.W/2, cy, hovered)
+			drawThumb(pt, tk, r.X+r.W/2, cy, showRing)
 			return
 		}
 		// The track spans the full width, as cn-slider-track w-full; the thumb
@@ -78,7 +97,7 @@ func Slider(c *ui.Context, value *float64, lo, hi float64, p Props) ui.Element {
 		} else if t > 0 {
 			pt.Fill(ui.Rect{X: track.X, Y: track.Y, W: cx - r.X, H: track.H}, tk.Primary, 2)
 		}
-		drawThumb(pt, tk, cx, r.Y+r.H/2, hovered)
+		drawThumb(pt, tk, cx, r.Y+r.H/2, showRing)
 	})
 	return e
 }
@@ -88,43 +107,40 @@ func Slider(c *ui.Context, value *float64, lo, hi float64, p Props) ui.Element {
 func drawThumb(pt *ui.Painter, tk *theme.Tokens, cx, cy float32, ring bool) {
 	box := ui.Rect{X: cx - thumb/2, Y: cy - thumb/2, W: thumb, H: thumb}
 	if ring {
-		pt.FocusRing(ui.Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}, [4]float32{999, 999, 999, 999})
+		pt.FocusRing(ui.Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}, 999)
 	}
-	pt.Fill(box, ui.RGB(255, 255, 255), thumb/2)
-	pt.Stroke(box, tk.Ring, thumb/2, 1)
+	pt.Fill(box, s.RGB(255, 255, 255), thumb/2)
+	pt.Border(box, tk.Ring, 1, thumb/2)
 }
 
-// Multi draws a slider of several thumbs setting *values in [lo, hi], as
+// Multi draws a slider of several thumbs setting values in [lo, hi], as
 // the docs' range (two values) and multiple-thumb sliders: the indicator
 // spans the first to the last thumb. A press moves the nearest thumb,
-// which the arrows then step; thumbs stay between their neighbors.
-func Multi(c *ui.Context, values *[]float64, lo, hi float64, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Height(20).Focusable().
-		Cursor(ui.CursorPointer).FocusRing(false).Role(ui.RoleSlider)
+// which the arrows then step; moving a thumb past a neighbor pushes it.
+func Multi(values *ui.Signal[[]float64], lo, hi float64, p Props) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Box().Style(s.Height(20), s.Padding(0, thumb/2, 0, thumb/2), s.Cursor(s.CursorPointer)).Focusable().
+		FocusRing(false).Role(ui.RoleSlider)
 	if p.Title != "" {
 		e.Label(p.Title)
 	}
 	if p.Disabled {
-		e.Disabled(true)
+		e.Disabled(true).Style(s.Cursor(s.CursorDefault))
 	}
-	vals := *values
-	if len(vals) == 0 {
-		return e
-	}
-	active := ui.Local(e, "active", func() int { return 0 })
-	if *active >= len(vals) {
-		*active = len(vals) - 1
-	}
-	e.Range(lo, hi, vals[*active])
-	// size holds the last laid-out width: PointerPosition is relative to
-	// the box, whose width the build cannot read of this frame.
-	size := ui.Local(e, "size", func() float32 { return 0 })
+	active := ui.NewSignal(0)
 	step := p.Step
 	if step <= 0 {
 		step = (hi - lo) / 100
 	}
-	rtl := c.Direction() == ui.RightToLeft
+	e.Range(lo, hi, func() float64 {
+		vs := values.Get()
+		if len(vs) == 0 {
+			return lo
+		}
+		i := max(0, min(len(vs)-1, active.Get()))
+		return vs[i]
+	}).Step(step)
+	rtl := direction.RTL()
 	posOf := func(v float64, w float32) float32 {
 		t := float32(max(0, min(1, (v-lo)/(hi-lo))))
 		x := thumb/2 + max(0, w-thumb)*t
@@ -138,54 +154,116 @@ func Multi(c *ui.Context, values *[]float64, lo, hi float64, p Props) ui.Element
 		// Trim the float dust of the step's multiples, as 0.1 steps add up.
 		v, _ = strconv.ParseFloat(strconv.FormatFloat(v, 'f', 10, 64), 64)
 		v = max(lo, min(hi, v))
-		if i > 0 {
-			v = max(v, vals[i-1])
-		}
-		if i < len(vals)-1 {
-			v = min(v, vals[i+1])
-		}
-		vals[i] = v
-	}
-	if !p.Disabled && e.Pressed() && *size > thumb {
-		if x, _, ok := e.PointerPosition(); ok {
-			// The press takes the nearest thumb, then drags it.
-			best, bestD := 0, float32(math.MaxFloat32)
-			for i, v := range vals {
-				if d := float32(math.Abs(float64(posOf(v, *size) - x))); d < bestD {
-					best, bestD = i, d
-				}
+		values.Update(func(vs []float64) []float64 {
+			out := append([]float64(nil), vs...)
+			out[i] = v
+			for j := i - 1; j >= 0 && out[j] > v; j-- {
+				out[j] = v
 			}
-			*active = best
-			px := x
-			if rtl {
-				px = *size - x
+			for j := i + 1; j < len(out) && out[j] < v; j++ {
+				out[j] = v
 			}
-			t := float64(max(0, min(1, (px-thumb/2)/(*size-thumb))))
-			set(best, lo+t*(hi-lo))
-		}
+			return out
+		})
 	}
 	if !p.Disabled {
-		back, forth := ui.KeyLeft, ui.KeyRight
-		if rtl {
-			back, forth = forth, back
-		}
-		switch {
-		case e.Shortcut(0, back), e.Shortcut(0, ui.KeyDown):
-			set(*active, vals[*active]-step)
-		case e.Shortcut(0, forth), e.Shortcut(0, ui.KeyUp):
-			set(*active, vals[*active]+step)
-		case e.Shortcut(0, ui.KeyHome):
-			set(*active, lo)
-		case e.Shortcut(0, ui.KeyEnd):
-			set(*active, hi)
-		}
+		dragging := false
+		size := e.Size()
+		e.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel {
+				dragging = false
+				return
+			}
+			if (ev.Kind != ui.PointerPress && ev.Kind != ui.PointerMove) || ev.Button != 0 {
+				return
+			}
+			if ev.Kind == ui.PointerMove && !dragging {
+				return
+			}
+			vs := values.Peek()
+			if len(vs) == 0 {
+				return
+			}
+			w := size.Get().Width
+			if w <= thumb {
+				return
+			}
+			x := ev.X
+			if ev.Kind == ui.PointerPress {
+				// Keep the chosen thumb for the entire drag.
+				best, bestD := 0, float32(math.MaxFloat32)
+				for i, v := range vs {
+					if d := float32(math.Abs(float64(posOf(v, w) - x))); d < bestD {
+						best, bestD = i, d
+					}
+				}
+				active.Set(best)
+				dragging = true
+			}
+			best := active.Peek()
+			if best >= len(vs) {
+				dragging = false
+				return
+			}
+			px := x
+			if rtl {
+				px = w - x
+			}
+			t := float64(max(0, min(1, (px-thumb/2)/(w-thumb))))
+			set(best, lo+t*(hi-lo))
+		})
+		e.OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Mods != 0 {
+				return false
+			}
+			vs := values.Peek()
+			if len(vs) == 0 {
+				return false
+			}
+			i := max(0, min(len(vs)-1, active.Peek()))
+			back, forth := ui.KeyLeft, ui.KeyRight
+			if rtl {
+				back, forth = forth, back
+			}
+			switch ev.Key {
+			case back, ui.KeyDown:
+				set(i, vs[i]-step)
+			case forth, ui.KeyUp:
+				set(i, vs[i]+step)
+			case ui.KeyHome:
+				set(i, lo)
+			case ui.KeyEnd:
+				set(i, hi)
+			default:
+				return false
+			}
+			return true
+		})
 	}
-	hovered := (e.Hovered() || e.Pressed() || e.FocusVisible()) && !p.Disabled
-	act := *active
+
+	hovered := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	ring := ui.NewSignal(false)
+	e.OnHover(hovered.Set)
+	e.OnPress(pressed.Set)
+	ui.Watch(func() bool {
+		return !p.Disabled && (e.FocusVisible() || pressed.Get() || hovered.Get())
+	}, func(on, _ bool) { ring.Set(on) })
+	ui.Effect(func() {
+		values.Get()
+		active.Get()
+		ring.Get()
+		e.Repaint()
+	})
 	e.Draw(func(pt *ui.Painter, r ui.Rect) {
-		*size = r.W
-		vs := *values
-		track := ui.Rect{X: r.X, Y: r.Y + r.H/2 - 2, W: r.W, H: 4}
+		vs := values.Peek()
+		if len(vs) == 0 {
+			return
+		}
+		showRing := ring.Peek()
+		act := active.Peek()
+		// Padding is half a thumb on each side; the track spans the full box.
+		track := ui.Rect{X: r.X + thumb/2, Y: r.Y + r.H/2 - 2, W: r.W - thumb, H: 4}
 		pt.Fill(track, tk.Muted, 2)
 		// The indicator spans the outer thumbs.
 		loX, hiX := posOf(vs[0], r.W), posOf(vs[0], r.W)
@@ -197,7 +275,7 @@ func Multi(c *ui.Context, values *[]float64, lo, hi float64, p Props) ui.Element
 			pt.Fill(ui.Rect{X: r.X + loX, Y: track.Y, W: hiX - loX, H: track.H}, tk.Primary, 2)
 		}
 		for i, v := range vs {
-			drawThumb(pt, tk, r.X+posOf(v, r.W), r.Y+r.H/2, hovered && i == act)
+			drawThumb(pt, tk, r.X+posOf(v, r.W), r.Y+r.H/2, showRing && i == act)
 		}
 	})
 	return e

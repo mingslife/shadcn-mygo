@@ -4,20 +4,21 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 // A submenu opens on hover and shows its items to the right of its row.
 func TestSubMenuHover(t *testing.T) {
-	open, sub := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Menu(c, ui.Button(c, "Open"), &open, Props{Width: 200}, func() {
-				Item(c, "Back", ItemProps{Shortcut: "⌘["})
-				SubMenu(c, "More Tools", &sub, func() {
-					Item(c, "Save Page…", ItemProps{Shortcut: "⌘S"})
+	open, sub := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Menu(ui.Button("Open"), open, Props{Width: 200}, func() {
+				Item("Back", ItemProps{Shortcut: "⌘["})
+				SubMenu("More Tools", sub, func() {
+					Item("Save Page…", ItemProps{Shortcut: "⌘S"})
 				})
 			})
 		})
@@ -29,9 +30,9 @@ func TestSubMenuHover(t *testing.T) {
 	if !ok {
 		t.Fatal("the submenu's row is not shown")
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	if !sub {
+	if !sub.Peek() {
 		t.Fatal("hovering the row did not open the submenu")
 	}
 	item, ok := tt.Find("Save Page…")
@@ -45,13 +46,13 @@ func TestSubMenuHover(t *testing.T) {
 
 // Clicking the row toggles the submenu.
 func TestSubMenuClickToggles(t *testing.T) {
-	open, sub := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Menu(c, ui.Button(c, "Open"), &open, Props{Width: 200}, func() {
-				SubMenu(c, "More Tools", &sub, func() {
-					Item(c, "Save Page…", ItemProps{})
+	open, sub := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Menu(ui.Button("Open"), open, Props{Width: 200}, func() {
+				SubMenu("More Tools", sub, func() {
+					Item("Save Page…", ItemProps{})
 				})
 			})
 		})
@@ -65,14 +66,14 @@ func TestSubMenuClickToggles(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if sub {
+	if sub.Peek() {
 		t.Fatal("clicking the hover-open row did not close the submenu")
 	}
 	if err := tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !sub {
+	if !sub.Peek() {
 		t.Fatal("clicking the row again did not open the submenu")
 	}
 	if _, ok := tt.Find("Save Page…"); !ok {
@@ -82,13 +83,13 @@ func TestSubMenuClickToggles(t *testing.T) {
 
 // Leaving the row and the panel closes the submenu after the hover grace.
 func TestSubMenuClosesAfterLeave(t *testing.T) {
-	open, sub := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Menu(c, ui.Button(c, "Open"), &open, Props{Width: 200}, func() {
-				SubMenu(c, "More Tools", &sub, func() {
-					Item(c, "Save Page…", ItemProps{})
+	open, sub := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Menu(ui.Button("Open"), open, Props{Width: 200}, func() {
+				SubMenu("More Tools", sub, func() {
+					Item("Save Page…", ItemProps{})
 				})
 			})
 		})
@@ -100,18 +101,18 @@ func TestSubMenuClosesAfterLeave(t *testing.T) {
 	if !ok {
 		t.Fatal("the submenu's row is not shown")
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	if !sub {
+	if !sub.Peek() {
 		t.Fatal("hovering the row did not open the submenu")
 	}
-	tt.Move(5, 5)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Frame()
-	if !sub {
+	if !sub.Peek() {
 		t.Fatal("the submenu closed before the hover grace elapsed")
 	}
 	tt.Advance(400 * time.Millisecond)
-	if sub {
+	if sub.Peek() {
 		t.Fatal("the submenu stayed open after the pointer left and the grace elapsed")
 	}
 }
@@ -119,13 +120,13 @@ func TestSubMenuClosesAfterLeave(t *testing.T) {
 // A click-closed submenu stays shut while the pointer rests on the row, and
 // opens again on a fresh hover.
 func TestSubMenuClickCloseHoldsUnderHover(t *testing.T) {
-	open, sub := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Menu(c, ui.Button(c, "Open"), &open, Props{Width: 200}, func() {
-				SubMenu(c, "More Tools", &sub, func() {
-					Item(c, "Save Page…", ItemProps{})
+	open, sub := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Menu(ui.Button("Open"), open, Props{Width: 200}, func() {
+				SubMenu("More Tools", sub, func() {
+					Item("Save Page…", ItemProps{})
 				})
 			})
 		})
@@ -137,27 +138,27 @@ func TestSubMenuClickCloseHoldsUnderHover(t *testing.T) {
 	if !ok {
 		t.Fatal("the submenu's row is not shown")
 	}
-	tt.Move(row0.X+row0.W/2, row0.Y+row0.H/2)
+	tt.MoveTo(ui.Point{X: row0.X + row0.W/2, Y: row0.Y + row0.H/2})
 	tt.Frame()
-	if !sub {
+	if !sub.Peek() {
 		t.Fatal("hovering the row did not open the submenu")
 	}
 	if err := tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if sub {
+	if sub.Peek() {
 		t.Fatal("the click-closed submenu reopened under the resting pointer")
 	}
-	tt.Move(5, 5)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Frame()
 	row, ok := tt.Find("More Tools")
 	if !ok {
 		t.Fatal("the submenu's row is not shown")
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	tt.Frame()
-	if !sub {
+	if !sub.Peek() {
 		t.Fatal("a fresh hover did not reopen the submenu")
 	}
 }

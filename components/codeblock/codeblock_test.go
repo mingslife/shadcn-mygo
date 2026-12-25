@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -13,20 +14,19 @@ const sample = "func main() {\n\tprintln(\"hi\")\n}"
 
 func harness(t *testing.T) *ui.Tester {
 	t.Helper()
-	return ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			CodeBlock(c, func() {
-				Header(c, "main.go", nil, func() {
-					CopyButton(c, sample)
+	return ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			CodeBlock(func() {
+				Header("main.go", nil, func() {
+					CopyButton(sample)
 				})
-				Content(c, sample, ContentProps{
+				Content(sample, ContentProps{
 					LineNumbers: true,
 					States:      map[int]LineState{1: Added},
 				})
-				Footer(c, func() {
-					ui.Text(c, "3 lines").FontSize(12).
-						TextColor(theme.TokensOf(c).MutedForeground)
+				Footer(func() {
+					ui.Text("3 lines").Style(s.FontSize(12), s.TextColor(theme.TokensOf().MutedForeground))
 				})
 			})
 		})
@@ -56,7 +56,7 @@ func TestCopy(t *testing.T) {
 	if _, ok := tt.Find("Copied"); !ok {
 		t.Fatal("the check state is not shown after the copy")
 	}
-	tt.Move(470, 250)
+	tt.MoveTo(ui.Point{X: 470, Y: 250})
 	tt.Advance(2100 * time.Millisecond)
 	tt.Frame()
 	if _, ok := tt.Find("Copy"); !ok {
@@ -67,16 +67,16 @@ func TestCopy(t *testing.T) {
 // A long unwrapped line scrolls sideways instead of ellipsizing.
 func TestLongLineScrolls(t *testing.T) {
 	long := strings.Repeat("word ", 60)
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			CodeBlock(c, func() {
-				Content(c, long, ContentProps{})
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			CodeBlock(func() {
+				Content(long, ContentProps{})
 			})
 		})
 	}, 400, 200)
 	before := tt.Image()
-	tt.Scroll(200, 40, 120, 0)
+	tt.Scroll(ui.Point{X: 200, Y: 40}, 120, 0)
 	tt.Frame()
 	after := tt.Image()
 	changed := 0
@@ -98,11 +98,11 @@ func TestLongLineScrolls(t *testing.T) {
 // A double-click selects a word of the code, and Cmd+C copies it without
 // the line numbers.
 func TestSelectAndCopy(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			CodeBlock(c, func() {
-				Content(c, sample, ContentProps{LineNumbers: true})
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			CodeBlock(func() {
+				Content(sample, ContentProps{LineNumbers: true})
 			})
 		})
 	}, 480, 260)
@@ -112,10 +112,9 @@ func TestSelectAndCopy(t *testing.T) {
 	}
 	// Second line: println("hi").
 	r.Y += 20
-	tt.Press(r.X+4, r.Y+r.H/2)
-	tt.Release(r.X+4, r.Y+r.H/2)
-	tt.Press(r.X+4, r.Y+r.H/2)
-	tt.Release(r.X+4, r.Y+r.H/2)
+	pt := ui.Point{X: r.X + 4, Y: r.Y + r.H/2}
+	tt.PressButton(pt, 0, 2)
+	tt.ReleaseButton(pt, 0)
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyC)
 	tt.Frame()

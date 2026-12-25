@@ -2,6 +2,10 @@
 
 # shadcn-mygo
 
+[![GoDoc](https://pkg.go.dev/badge/github.com/mingslife/shadcn-mygo?status.svg)](https://pkg.go.dev/github.com/mingslife/shadcn-mygo?tab=doc)
+[![MIT License](https://img.shields.io/badge/license-MIT-brightgreen.svg)](https://opensource.org/licenses/MIT)
+[![codecov](https://codecov.io/github/mingslife/shadcn-mygo/graph/badge.svg?token=HUS38zKJFX)](https://codecov.io/github/mingslife/shadcn-mygo)
+
 English | [中文](README.zh.md)
 
 shadcn/ui, ported to Go for [MyGo](https://github.com/egoist/mygo)'s native UI.
@@ -11,16 +15,16 @@ Beautifully designed, accessible components with thoughtful defaults — drawn o
 ## Features
 
 - **65 components** covering shadcn/ui's form, display, navigation, overlay and layout primitives.
-- **Immediate-mode API**: components are ordinary Go functions taking a `*ui.Context`, a props struct and pointers to your state. Events are per-frame queries on the returned element (`Clicked()`, `Hovered()`, `Pressed()`, `Focused()`).
+- **Signal-based API**: components are ordinary Go functions returning `ui.Element`. State lives in `ui.Signal` values (`ui.NewSignal`), events are callbacks (`.OnClick`), and styles are declarative attributes from `github.com/egoist/mygo/style`.
 - **Two import styles**: one facade package (`components`) with every component, and small per-component packages when you prefer aliased imports.
-- **Semantic theme tokens**: `theme` converts shadcn's OKLCH CSS variables into `ui.Color` values; light and dark token sets follow the system appearance automatically.
+- **Semantic theme tokens**: `theme` converts shadcn's OKLCH CSS variables into `s.Color` values; light and dark token sets follow the system appearance automatically.
 - **Pixel-tested**: most components have rendering tests built on `ui.Tester`, covering layout, colors and interaction.
 - **Everywhere MyGo runs**: macOS, Linux, Windows, iOS, Android and the browser via WebAssembly.
 
 ## Requirements
 
 - Go **1.27.3** or later
-- [MyGo](https://github.com/egoist/mygo) **v0.11.1** (pulled in automatically as a dependency)
+- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.14** (pulled in automatically as a dependency)
 
 ## Installation
 
@@ -37,43 +41,43 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-type app struct {
-	enabled bool
-	name    string
-}
+var (
+	enabled = ui.NewSignal(true)
+	name    = ui.NewSignal("")
+)
 
-func (a *app) view(c *ui.Context) {
-	theme.Apply(c)
+func view() {
+	theme.Apply()
 
-	ui.Column(c).Fill().Padding(24).Gap(16).Children(func() {
-		components.Card(c, func() {
-			components.CardHeader(c, "Notifications", "Choose how you want to be notified.")
-			components.CardContent(c, func() {
-				ui.Column(c).Gap(12).Children(func() {
-					components.Input(c, &a.name, components.InputProps{Placeholder: "Your name"})
-					components.Switch(c, &a.enabled, components.SwitchProps{Title: "Enable notifications"})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(16)).Children(func() {
+		components.Card(func() {
+			components.CardHeader("Notifications", "Choose how you want to be notified.")
+			components.CardContent(func() {
+				ui.Column().Style(s.Gap(12)).Children(func() {
+					components.Input(name, components.InputProps{Placeholder: "Your name"})
+					components.Switch(enabled, components.SwitchProps{Title: "Enable notifications"})
 				})
 			})
-			components.CardFooter(c, func() {
-				if components.Button(c, "Save", components.ButtonProps{}).Clicked() {
-					log.Println("saved for", a.name)
-				}
+			components.CardFooter(func() {
+				components.Button("Save", components.ButtonProps{}).OnClick(func() {
+					log.Println("saved for", name.Get())
+				})
 			})
 		})
 	})
 }
 
 func main() {
-	a := &app{enabled: true}
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:   "shadcn-mygo",
-			Content: ui.View(a.view),
+			Content: ui.View(view),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -91,7 +95,7 @@ Import `components` once and prefix everything with the component name. Props, o
 ```go
 import "github.com/mingslife/shadcn-mygo/components"
 
-components.Button(c, "Save", components.ButtonProps{
+components.Button("Save", components.ButtonProps{
 	Variant: components.ButtonOutline,
 	Size:    components.ButtonSizeSM,
 })
@@ -108,46 +112,49 @@ import (
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-func view(c *ui.Context) {
-	theme.Apply(c)
-	btn.Button(c, "Save", btn.ButtonProps{Variant: btn.Outline, Size: btn.SizeSM})
+func view() {
+	theme.Apply()
+	btn.Button("Save", btn.ButtonProps{Variant: btn.Outline, Size: btn.SizeSM})
 }
 ```
 
 ## State and events
 
-MyGo is immediate mode: there is no component state stored inside widgets. Keep state in your own struct or variables, pass a pointer for controls that edit values (inputs, checkboxes, switches, sliders, selects, toggles), and query the returned element for events each frame:
+State lives in signals. A control that edits a value takes a `*ui.Signal` (`ui.NewSignal`) and writes to it, and the parts of the view that read the signal update when it changes. Events are registered as callbacks:
 
 ```go
-type form struct {
-	email      string
-	agree      bool
-	submitting bool
-}
+var (
+	email      = ui.NewSignal("")
+	agree      = ui.NewSignal(false)
+	submitting = ui.NewSignal(false)
+)
 
-func (f *form) view(c *ui.Context) {
-	theme.Apply(c)
-	tk := theme.TokensOf(c)
+func form() {
+	theme.Apply()
+	tk := theme.TokensOf()
 
-	ui.Column(c).Fill().Padding(24).Gap(12).Children(func() {
-		components.Label(c, "Email", components.LabelProps{})
-		components.Input(c, &f.email, components.InputProps{Placeholder: "m@example.com"})
+	ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12), s.Background(tk.Background)).Children(func() {
+		components.Label("Email", components.LabelProps{})
+		components.Input(email, components.InputProps{Placeholder: "m@example.com"})
 
-		components.CheckboxWithLabel(c, &f.agree, "I agree to the terms", components.CheckboxProps{Title: "Agree"})
+		components.CheckboxWithLabel(agree, "I agree to the terms", components.CheckboxProps{Title: "Agree"})
 
-		button := components.Button(c, "Continue", components.ButtonProps{
-			Disabled: !f.agree || f.submitting,
+		// ui.Dynamic rebuilds this part whenever a signal it reads changes.
+		ui.Dynamic(func() {
+			components.Button("Continue", components.ButtonProps{
+				Disabled: !agree.Get() || submitting.Get(),
+			}).OnClick(func() {
+				submitting.Set(true)
+			})
 		})
-		if button.Clicked() {
-			f.submitting = true
-		}
-	}).Background(tk.Background)
+	})
 }
 ```
 
 Notes:
 
-- Call `theme.Apply(c)` once at the top of each view; components read the active tokens through `theme.TokensOf(c)`.
+- Call `theme.Apply()` once at the top of each view; components read the active tokens through `theme.TokensOf()`.
+- Derive UI from signals with `ui.Dynamic`, `ui.Show` and `ui.For`; read values with `.Get()` (or `.Peek()` without subscribing).
 - Pass `Title` (or a visible label) on controls so they are named for assistive technology.
 - Dark mode follows the system appearance. Use `mygo.Theme.SetSource(mygo.ThemeDark)`, `mygo.ThemeLight` or `mygo.ThemeSystem` to force it.
 
@@ -156,10 +163,10 @@ Notes:
 Tokens mirror shadcn/ui's semantic variables — `Background`, `Foreground`, `Primary`, `Secondary`, `Muted`, `Accent`, `Destructive`, `Border`, `Input`, `Ring`, `Sidebar`, `Chart` (5 colors) and `Radius`:
 
 ```go
-tk := theme.TokensOf(c)
+tk := theme.TokensOf()
 
-ui.Column(c).Fill().Background(tk.Background).Children(func() {
-	ui.Text(c, "Hello").TextColor(tk.Foreground)
+ui.Column().Style(s.Width(s.Fill), s.Background(tk.Background)).Children(func() {
+	ui.Text("Hello").Style(s.TextColor(tk.Foreground))
 })
 ```
 

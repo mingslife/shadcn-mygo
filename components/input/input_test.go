@@ -4,20 +4,21 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
-func harness(t *testing.T, p Props) (*ui.Tester, *string) {
+func harness(t *testing.T, p Props) (*ui.Tester, *ui.Signal[string]) {
 	t.Helper()
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Padding(40).Children(func() {
-			Input(c, &value, p).Width(200)
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(40)).Children(func() {
+			Input(value, p).Style(s.Width(200))
 		})
 	}, 320, 200)
-	return tt, &value
+	return tt, value
 }
 
 func TestTypeUpdatesValue(t *testing.T) {
@@ -29,8 +30,8 @@ func TestTypeUpdatesValue(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	tt.Type("a@b.c")
 	tt.Advance(100 * time.Millisecond)
-	if *value != "a@b.c" {
-		t.Errorf("value = %q, want a@b.c", *value)
+	if value.Peek() != "a@b.c" {
+		t.Errorf("value = %q, want a@b.c", value.Peek())
 	}
 }
 
@@ -47,17 +48,17 @@ func TestHeightIs32(t *testing.T) {
 
 // Password hides the value: the typed text never draws as itself.
 func TestPassword(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Input(c, &value, Props{Placeholder: "sk-...", Password: true}).Width(240)
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Input(value, Props{Placeholder: "sk-...", Password: true}).Style(s.Width(240))
 		})
 	}, 400, 200)
 	tt.Key(0, ui.KeyTab)
 	tt.Type("secret")
-	if value != "secret" {
-		t.Fatalf("value=%q", value)
+	if value.Peek() != "secret" {
+		t.Fatalf("value=%q", value.Peek())
 	}
 	if tt.HasText("secret") {
 		t.Error("the password draws as plain text")
@@ -66,18 +67,18 @@ func TestPassword(t *testing.T) {
 
 // File draws the chooser look with the chosen name, or "No file chosen".
 func TestFile(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Input(c, &value, Props{File: true}).Width(280)
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Input(value, Props{File: true}).Style(s.Width(280))
 		})
 	}, 400, 200)
 	tt.Frame()
 	if !tt.HasText("Choose File") || !tt.HasText("No file chosen") {
 		t.Fatal("the file input's look is missing")
 	}
-	value = "photo.png"
+	value.Set("photo.png")
 	tt.Frame()
 	if !tt.HasText("photo.png") || tt.HasText("No file chosen") {
 		t.Error("the chosen name does not replace the placeholder")
@@ -86,11 +87,11 @@ func TestFile(t *testing.T) {
 
 func TestFileContentAlignsToStart(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		value := ""
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Direction(direction).Fill().Center().Children(func() {
-				Input(c, &value, Props{File: true}).Width(320)
+		value := ui.NewSignal("")
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Direction(direction).Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				Input(value, Props{File: true}).Style(s.Width(320))
 			})
 		}, 500, 200)
 		outer, ok := tt.AccessByRole(ui.RoleButton, "")
@@ -128,8 +129,8 @@ func TestInvalidAndDisabledAccessibility(t *testing.T) {
 			if tc.props.Disabled {
 				tt.Key(0, ui.KeyTab)
 				tt.Type("ignored")
-				if *value != "" {
-					t.Fatalf("disabled input was edited: %q", *value)
+				if value.Peek() != "" {
+					t.Fatalf("disabled input was edited: %q", value.Peek())
 				}
 			}
 		})
@@ -138,20 +139,20 @@ func TestInvalidAndDisabledAccessibility(t *testing.T) {
 
 func TestFileChooserEvents(t *testing.T) {
 	for _, disabled := range []bool{false, true} {
-		value := ""
+		value := ui.NewSignal("")
 		clicks := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Apply(c)
-			ui.Column(c).Fill().Center().Children(func() {
-				Input(c, &value, Props{File: true, Disabled: disabled, Invalid: true}).
-					Width(280).OnClick(func() { clicks++ })
+		tt := ui.NewTester(func() {
+			theme.Apply()
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				Input(value, Props{File: true, Disabled: disabled, Invalid: true}).
+					Style(s.Width(280)).OnClick(func() { clicks++ })
 			})
 		}, 400, 200)
 		info, ok := tt.AccessByRole(ui.RoleButton, "")
 		if !ok || !info.Invalid || info.Disabled != disabled {
 			t.Fatalf("file accessibility state: %+v, found %v", info, ok)
 		}
-		tt.ClickAt(info.Bounds.X+10, info.Bounds.Y+info.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: info.Bounds.X + 10, Y: info.Bounds.Y + info.Bounds.H/2})
 		tt.Advance(100 * time.Millisecond)
 		want := 1
 		if disabled {

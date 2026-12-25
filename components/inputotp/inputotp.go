@@ -1,14 +1,13 @@
-// Package inputotp is the shadcn/ui Input OTP for MyGo: a row of joined
-// one-character cells over a single hidden input, which takes the typing,
-// pasting and editing for the whole code.
+// Package inputotp is the shadcn/ui Input OTP for MyGo: a row of cells
+// editing a one-time code, built on MyGo's OneTimeCodeInput.
 package inputotp
 
 import (
-	"strings"
-	"time"
-	"unicode/utf16"
+	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
@@ -23,7 +22,7 @@ type Props struct {
 	// cells into more groups, as several InputOTPSeparator; it overrides
 	// Separator.
 	Separators []int
-	// CellWidth and CellHeight size each cell; 0 uses 36×36.
+	// CellWidth and CellHeight size each cell; 0 uses 32×32.
 	CellWidth, CellHeight float32
 	// FontSize sizes the digits; 0 uses 14.
 	FontSize float32
@@ -32,7 +31,7 @@ type Props struct {
 	// Invalid borders the cells with the destructive color, as aria-invalid.
 	Invalid bool
 	// Filter keeps only the runes it accepts, as the pattern of input-otp
-	// does; nil keeps everything typed.
+	// does; nil keeps letters and digits.
 	Filter func(rune) bool
 	// Title names the input for assistive technology; "" uses "One-time code".
 	Title string
@@ -49,38 +48,30 @@ func (p Props) separators() []int {
 	return nil
 }
 
-func (p Props) hasSep(seps []int, i int) bool {
-	if i <= 0 {
-		return false
-	}
-	for _, s := range seps {
-		if s == i {
-			return true
+// groups turns the selected separator positions into the cell counts between
+// them, ending with the cells after the last one.
+func (p Props) groups(n int) []int {
+	seps := p.separators()
+	var out []int
+	last := 0
+	for _, sep := range seps {
+		if sep > last && sep < n {
+			out = append(out, sep-last)
+			last = sep
 		}
 	}
-	return false
+	if last < n {
+		out = append(out, n-last)
+	}
+	return out
 }
 
 // Digits accepts 0-9 only, as the digits pattern of the docs' demo.
 func Digits(r rune) bool { return r >= '0' && r <= '9' }
 
-// blink matches CSS animate-caret-blink: visible half the second, gone the
-// rest, forever.
-var blinkFrames = []ui.Keyframe{
-	{At: 0, Value: 1},
-	{At: 500 * time.Millisecond, Value: 1},
-	{At: 500*time.Millisecond + time.Nanosecond, Value: 0},
-	{At: time.Second, Value: 0},
-}
-
-var blinkOptions = ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true}
-
-var dash = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`))
-
-// Input draws the cells editing *value; the active cell rings and blinks a
+// Input draws the cells editing value. The active cell rings and blinks a
 // caret while the input has the focus.
-func Input(c *ui.Context, value *string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func Input(value *ui.Signal[string], p Props) ui.Element {
 	n := p.Length
 	if n <= 0 {
 		n = 6
@@ -89,160 +80,238 @@ func Input(c *ui.Context, value *string, p Props) ui.Element {
 	if title == "" {
 		title = "One-time code"
 	}
-	e := ui.Row(c).Center().Gap(0).Shrink(0).Label(title)
-	type pasteState struct {
-		text    string
-		pending bool
-	}
-	paste := ui.Local(e, "paste", func() pasteState { return pasteState{} })
-	if p.Disabled {
-		e.Opacity(0.5)
-	}
-	// Drop what the filter refuses, as the pattern of input-otp does: the
-	// value never holds it, not even for the frame of a paste.
-	if p.Filter != nil {
-		prev := ui.Local(e, "prev", func() string { return *value })
-		if *value != *prev {
-			clean := strings.Map(func(r rune) rune {
-				if p.Filter(r) {
-					return r
-				}
-				return -1
-			}, *value)
-			if clean != *value {
-				*value = clean
-				c.Invalidate()
-			}
-			*prev = *value
+	tk := theme.TokensOf()
+	bg := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if t.Dark {
+			return t.Input.Alpha(0.3)
 		}
-	}
-	// The hidden input covers the cells and takes every press, so a click on
-	// any cell focuses the code; its own text draws nowhere (opacity 0).
-	e.Children(func() {
-		in := ui.TextInputBase(c, value).MaxLength(n).Label(title).
-			Absolute().Left(0).Top(0).Right(0).Bottom(0).Opacity(0)
-		if p.Filter != nil {
-			in.OnPaste(func(text string) bool {
-				paste.text = strings.Map(func(r rune) rune {
-					if p.Filter(r) {
-						return r
-					}
-					return -1
-				}, text)
-				paste.pending = true
-				return true
-			})
-			if paste.pending {
-				start, end := in.TextSelection()
-				runes := []rune(*value)
-				start, end = min(start, len(runes)), min(end, len(runes))
-				remaining := n - len(utf16.Encode(runes[:start])) - len(utf16.Encode(runes[end:]))
-				var insert strings.Builder
-				for _, r := range paste.text {
-					size := 1
-					if r > 0xffff {
-						size = 2
-					}
-					if remaining < size {
-						break
-					}
-					insert.WriteRune(r)
-					remaining -= size
-				}
-				if insert.Len() > 0 {
-					in.ReplaceText(start, end, insert.String())
-				}
-				paste.pending = false
-				paste.text = ""
-			}
-		}
-		if p.Disabled {
-			in.Disabled(true)
-		}
-		focused := !p.Disabled && in.Focused()
-		caret := 0
-		if focused {
-			_, caret = in.TextAnchorCaret()
-			if caret > n-1 {
-				caret = n - 1
-			}
-		}
-		chars := []rune(*value)
-		seps := p.separators()
-		for i := 0; i < n; i++ {
-			if p.hasSep(seps, i) {
-				ui.Icon(c, dash).FontSize(16).TextColor(tk.Foreground).MarginX(8)
-			}
-			drawSlot(c, i, chars, n, caret, focused, p, seps, tk)
-		}
+		return s.Transparent
 	})
-	return e
-}
-
-func drawSlot(c *ui.Context, i int, chars []rune, n, caret int, focused bool, p Props, seps []int, tk *theme.Tokens) {
-	first := i == 0 || p.hasSep(seps, i)
-	last := i == n-1 || p.hasSep(seps, i+1)
-	if c.Direction() == ui.RightToLeft {
-		first, last = last, first
-	}
-	active := focused && i == caret
-	border := tk.Input
-	ring := tk.Ring.Alpha(0.5)
+	line := tk.Input
+	focus := theme.Adaptive(func(t *theme.Tokens) s.Color {
+		if !p.Invalid {
+			return t.Ring.Alpha(0.5)
+		}
+		if t.Dark {
+			return t.Destructive.Alpha(0.4)
+		}
+		return t.Destructive.Alpha(0.2)
+	})
 	if p.Invalid {
-		border = tk.Destructive
-		ring = tk.Destructive.Alpha(0.2)
-		if tk.Dark {
-			ring = tk.Destructive.Alpha(0.4)
-		}
+		line = tk.Destructive
 	}
-	if active {
-		border = tk.Ring
-		if p.Invalid {
-			border = tk.Destructive
-		}
+	// Native cells have four identical corners. Paint the active outline
+	// separately, keeping native text, selection and blinking caret.
+	ctx := ui.Current()
+	frame := ui.Themed(func() *ui.Theme {
+		local := *ctx.Theme()
+		local.Surface = s.Transparent
+		local.Accent = s.Transparent
+		local.Danger = s.Transparent
+		local.Focus = s.Transparent
+		return &local
+	}).Style(s.Background(s.Transparent), s.Align(s.Start))
+	var in *ui.OneTimeCodeElement
+	frame.Children(func() { in = ui.OneTimeCodeInput(value) })
+	groups := p.groups(n)
+	if len(groups) > 1 {
+		in.Groups(groups...)
+	} else {
+		in.Length(n)
 	}
-	cw, ch := p.CellWidth, p.CellHeight
-	if cw <= 0 {
-		cw = 36
-	}
-	if ch <= 0 {
-		ch = 36
+	if p.Filter != nil {
+		in.Accept(func(r rune) (rune, bool) {
+			if p.Filter(r) {
+				return r, true
+			}
+			return 0, false
+		})
+	} else {
+		in.Alphanumeric()
 	}
 	fs := p.FontSize
 	if fs <= 0 {
 		fs = 14
 	}
-	e := ui.Box(c).Size(cw, ch).Center().Shrink(0).Background(tk.Background)
-	if tk.Dark {
-		e.Background(theme.Over(tk.Background, tk.Input.Alpha(0.3)))
+	width, height := p.CellWidth, p.CellHeight
+	if width <= 0 {
+		width = 32
 	}
-	switch {
-	case first && last:
-		e.Radius(6)
-	case first:
-		e.Radius(6, 0, 0, 6)
-	case last:
-		e.Radius(0, 6, 6, 0)
+	if height <= 0 {
+		height = 32
 	}
-	if first || active {
-		e.Border(1, border)
-	} else {
-		e.BorderWidth(1, 1, 1, 0).BorderColor(border)
-	}
-	if active {
-		// The ring draws over the neighbors' borders, as z-10 does.
-		e.ZIndex(10)
-		e.Draw(func(pt *ui.Painter, r ui.Rect) {
-			pt.Stroke(ui.Rect{X: r.X - 1.5, Y: r.Y - 1.5, W: r.W + 3, H: r.H + 3}, ring, 7, 3)
+	separators := len(groups) - 1
+	const separatorWidth = 8
+	totalWidth := float32(n)*width + float32(separators)*separatorWidth
+	radius := min(tk.Radius-2, width/2, height/2)
+	clearBorder := s.BorderColor(s.RGBA(0, 0, 0, 0))
+	in.Style(
+		s.Gap(0),
+		s.Radius(radius),
+		clearBorder, s.Hover(clearBorder), s.Invalid(clearBorder),
+		s.Width(totalWidth),
+		s.Height(height),
+		s.FontSize(fs),
+		s.TextColor(tk.Foreground),
+	).Label(title).FocusRing(false)
+	rtl := direction.RTL()
+	if rtl {
+		// OneTimeCodeInput forces LTR. Mirror its hit testing, selection,
+		// caret and ring, but paint upright glyphs on the unscaled frame.
+		in.Style(s.ScaleX(-1), s.TextColor(s.Transparent))
+		frame.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			x := r.X + r.W
+			text := value.Peek()
+			for _, count := range groups {
+				for range count {
+					if text == "" {
+						return
+					}
+					_, size := utf8.DecodeRuneInString(text)
+					glyph := ctx.ShapeText(text[:size], s.FontSize(fs), 0)
+					text = text[size:]
+					x -= width
+					pt.Text(glyph, x+(width-glyph.Width)/2, r.Y+(r.H-glyph.Height)/2, tk.Foreground)
+				}
+				x -= separatorWidth
+			}
 		})
 	}
-	e.Children(func() {
-		if i < len(chars) {
-			ui.Text(c, string(chars[i])).SingleLine().FontSize(fs).
-				TextColor(tk.Foreground)
-		} else if active {
-			bar := ui.Box(c).Size(1, 16).Background(tk.Foreground)
-			bar.Opacity(bar.Keyframes("caret", blinkFrames, blinkOptions))
+	if p.Disabled {
+		in.Disabled(true).DimDisabled(false)
+		frame.Style(s.Opacity(0.5))
+	}
+	if p.Invalid {
+		in.Invalid(true)
+	}
+	frame.Style(s.Width(totalWidth), s.Height(height), s.NoShrink(true))
+	// The native OTP editor doesn't expose its caret index. Mirror slot
+	// navigation for the focus ring.
+	last := func() int { return min(n-1, utf8.RuneCountInString(value.Peek())) }
+	active := last()
+	clickedLast := false
+	in.OnPointer(func(e ui.PointerEvent) {
+		if e.Kind == ui.PointerMove {
+			clickedLast = false
+		}
+		if e.Kind != ui.PointerPress {
+			return
+		}
+		x, index := e.X, 0
+		for _, count := range groups {
+			if x < float32(count)*width {
+				break
+			}
+			x -= float32(count)*width + separatorWidth
+			index += count
+		}
+		slot := index + max(0, int(x/width))
+		active = min(last(), slot)
+		clickedLast = slot == utf8.RuneCountInString(value.Peek())-1
+		in.Repaint()
+	})
+	in.OnKey(func(e ui.KeyEvent) bool {
+		// A click puts the native caret BEFORE the digit. Remove the
+		// clicked final digit once, leaving the caret at the new end.
+		removeLast := clickedLast && e.Key == ui.KeyBackspace && e.Mods == 0
+		clickedLast = false
+		if removeLast {
+			code := value.Peek()
+			_, size := utf8.DecodeLastRuneInString(code)
+			value.Set(code[:len(code)-size])
+			return true
+		}
+		switch e.Key {
+		case ui.KeyLeft:
+			active = max(0, active-1)
+		case ui.KeyRight:
+			active = min(last(), active+1)
+		case ui.KeyHome:
+			active = 0
+		case ui.KeyEnd:
+			active = last()
+		}
+		in.Repaint()
+		return false
+	})
+	ui.Watch(value.Get, func(next, prev string) {
+		if rtl {
+			frame.Repaint()
+		}
+		clickedLast = false
+		a, b := []rune(next), []rune(prev)
+		// The OTP editor overwrites occupied slots. Growing the code moves
+		// the caret to its end, even when the appended digits repeat.
+		if len(a) <= len(b) {
+			for len(a) > active && a[len(a)-1] == b[len(b)-1] {
+				a, b = a[:len(a)-1], b[:len(b)-1]
+			}
+		}
+		active = min(len(a), n-1)
+		in.Repaint()
+	})
+	in.OnFocus(func(on bool) {
+		if !on {
+			clickedLast = false
+			active = last()
+		}
+		in.Repaint()
+	})
+	frame.Draw(func(pt *ui.Painter, r ui.Rect) {
+		cell := max(0, r.W-float32(separators)*separatorWidth) / float32(n)
+		x := r.X
+		for _, count := range groups {
+			box := ui.Rect{X: x, Y: r.Y, W: float32(count) * cell, H: r.H}
+			if rtl {
+				box.X = r.X + r.W - (x - r.X) - box.W
+			}
+			if p.Invalid {
+				pt.Border(ui.Rect{X: box.X - 3, Y: r.Y - 3, W: box.W + 6, H: r.H + 6}, focus, 3, radius+3)
+			}
+			pt.Fill(box, bg, radius)
+			for i := 1; i < count; i++ {
+				join := box.X + float32(i)*cell
+				pt.Fill(ui.Rect{X: join - 1, Y: r.Y + 1, W: 1, H: r.H - 2}, line, 0)
+			}
+			pt.Border(box, line, 1, radius)
+			x += box.W + separatorWidth
 		}
 	})
+	in.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		if !in.Focused() || p.Disabled {
+			return
+		}
+		x, i := r.X, active
+		for _, count := range groups {
+			if i < count {
+				box := ui.Rect{X: x + float32(i)*width, Y: r.Y, W: width, H: r.H}
+				border := tk.Ring
+				if p.Invalid {
+					border = tk.Destructive
+				}
+				drawActive(pt, box, i == 0, i == count-1, radius, border, focus)
+				return
+			}
+			x += float32(count)*width + separatorWidth
+			i -= count
+		}
+	})
+	return in.Element
+}
+
+func drawActive(pt *ui.Painter, box ui.Rect, first, last bool, radius float32, border, ring s.Color) {
+	outer := ui.Rect{X: box.X - 3, Y: box.Y - 3, W: box.W + 6, H: box.H + 6}
+	for side, rounded := range [2]bool{first, last} {
+		half := outer
+		half.W /= 2
+		half.X += float32(side) * half.W
+		pt.Clip(half, 0, func() {
+			var innerRadius, outerRadius float32
+			if rounded {
+				innerRadius, outerRadius = radius, radius+3
+			}
+			pt.Border(outer, ring, 3, outerRadius)
+			pt.Border(box, border, 1, innerRadius)
+		})
+	}
 }

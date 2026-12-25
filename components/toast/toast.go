@@ -4,9 +4,11 @@
 package toast
 
 import (
-	"math"
+	"cmp"
+	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/components/button"
 	"github.com/mingslife/shadcn-mygo/components/spinner"
@@ -21,180 +23,155 @@ var (
 	closeIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`))
 )
 
-var stackMotion = ui.Animation{Duration: 500 * time.Millisecond, Ease: ui.CubicBezier(0.22, 1, 0.36, 1)}
-
-// swipeState belongs to the keyed toast, not its position in the stack.
-type swipeState struct {
-	x, y float32
-}
-
-type stackState struct {
-	frontID     string
-	frontHeight float32
-}
-
 // Show queues a toast with title and description.
-func Show(c *ui.Context, title, description string) {
+func Show(title, description string) {
+	c := ui.Current()
 	c.AddToast(ui.Toast{Title: title, Description: description})
 }
 
-// Host renders the toast viewport; call it once in the view.
-func Host(c *ui.Context) ui.Element {
-	tk := theme.TokensOf(c)
-	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
-		viewport.Padding(16).AlignItems(ui.End).Gap(12)
-		expanded := viewport.Hovered() || viewport.FocusWithin()
-		stack := ui.Local(viewport, "toast-stack", func() stackState { return stackState{} })
-		if len(toasts) == 0 || stack.frontID != toasts[len(toasts)-1].ID {
-			stack.frontHeight = 0
-			stack.frontID = ""
-			if len(toasts) > 0 {
-				stack.frontID = toasts[len(toasts)-1].ID
-			}
-		}
-		for i, t := range toasts {
-			toast := ui.ToastBase(c, t)
-			depth := len(toasts) - 1 - i
-			height := toast.Root.LayoutBounds().H
-			if depth == 0 && height > 0 && stack.frontHeight != height {
-				stack.frontHeight = height
-				c.AnimationFrame()
-			}
-			// Until layout has measured this toast, ask for another frame.
-			// A negative bottom margin leaves just the 12 DIP peek visible.
-			if depth > 0 && height == 0 {
-				c.AnimationFrame()
-			}
-			margin := float32(0)
-			scale := float32(1)
-			if !expanded && depth > 0 {
-				margin = -height
-				if stack.frontHeight > 0 {
-					margin = -stack.frontHeight
-				}
-				scale = max(0.1, 1-float32(depth)*0.1)
-			}
-			// Animate the resulting position, not the margin: a newly inserted
-			// sibling otherwise pushes existing toasts up before they overlap.
-			scale = toast.Root.AnimateTo("stack-scale", scale, stackMotion)
-			contentOpacity := float32(1)
-			if !expanded && depth > 0 {
-				contentOpacity = 0
-			}
-			contentOpacity = toast.Root.AnimateTo("content-opacity", contentOpacity, ui.Animation{
-				Duration: 250 * time.Millisecond, Ease: ui.CubicBezier(0.22, 1, 0.36, 1), NonMotion: true,
-			})
-			swipe := ui.Local(toast.Root, "swipe", func() swipeState { return swipeState{} })
-			dx, dy, held := toast.Root.Dragged()
-			if held {
-				swipe.x += dx
-				swipe.y += dy
-			}
-			vx, vy, ended := toast.Root.DragEnded()
-			canceled := toast.Root.PressCanceled()
-			exit := ui.Motion{YPercent: 150, Opacity: 1}
-			if math.Abs(float64(swipe.x)) > math.Abs(float64(swipe.y)) {
-				if swipe.x < 0 {
-					exit = ui.Motion{XPercent: -150, Opacity: 1}
-				} else {
-					exit = ui.Motion{XPercent: 150, Opacity: 1}
-				}
-			} else if swipe.y < 0 {
-				exit = ui.Motion{YPercent: -150, Opacity: 1}
-			}
-			if ended || canceled {
-				if !canceled && (math.Abs(float64(swipe.x+vx*0.12)) > 80 || math.Abs(float64(swipe.y+vy*0.12)) > 80) {
-					c.CloseToast(t.ID)
-				}
-				swipe.x, swipe.y = 0, 0
-			}
-			var x, y float32
-			if held {
-				x = toast.Root.Jump("swipe-x", swipe.x)
-				y = toast.Root.Jump("swipe-y", swipe.y)
-			} else {
-				x = toast.Root.AnimateTo("swipe-x", 0, stackMotion)
-				y = toast.Root.AnimateTo("swipe-y", 0, stackMotion)
-			}
-			root := toast.Root.Row().AlignItems(ui.Center).Gap(12).Padding(16).
-				FillWidth().MaxWidth(384).MinWidth(0).Shrink(0).
-				Margin(0, 0, margin, 0).ZIndex(i+1).
-				TransformOrigin(0.5, 1).Scale(scale, scale).Translate(x, y-(1-scale)*height).
-				Transition(ui.ElementTransition{
-					Duration: 500 * time.Millisecond, Ease: ui.CubicBezier(0.22, 1, 0.36, 1),
-					Position: true, Colors: true, Height: true,
-					Enter: &ui.Motion{YPercent: 150, Opacity: 1},
-					Exit:  &exit,
-				}).
-				Radius(tk.Radius*1.8).Background(tk.Popover).TextColor(tk.Foreground).
-				Border(1, tk.Border).
-				Shadow(0, 10, 15, -3, ui.RGBA(0, 0, 0, 0.1)).
-				Shadow(0, 4, 6, -4, ui.RGBA(0, 0, 0, 0.1))
-			if !expanded && depth > 0 && stack.frontHeight > 0 {
-				root.Height(stack.frontHeight)
-			}
-			toast.Root.Children(func() {
-				bridge := float32(0)
-				if depth > 0 {
-					// Bridge the gap so moving between expanded cards does not
-					// collapse the stack or resume their timers.
-					bridge = 12
-				}
-				ui.Box(c).Absolute().Left(0).Right(0).Bottom(-12).Height(bridge).Hovered()
-				content := ui.Row(c).Grow(1).Shrink(1).MinWidth(0).AlignItems(ui.Center).Gap(12).Opacity(contentOpacity)
-				if !expanded && depth > 0 && stack.frontHeight > 0 {
-					content.MaxHeight(max(0, stack.frontHeight-32)).Clip()
-				}
-				content.Children(func() {
-					icon, color := iconFor(t.Type, tk)
-					if t.Type == "loading" {
-						c.Key("icon")
-						spinner.Spinner(c).FontSize(16).TextColor(color).Shrink(0)
-					} else if icon != nil {
-						c.Key("icon")
-						ui.Icon(c, icon).FontSize(16).TextColor(color).Shrink(0)
-					}
-					c.Key("content")
-					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-						if t.Title != "" {
-							ui.Text(c, t.Title).FontSize(14).FontWeight(500).TextColor(tk.Foreground)
-						}
-						if t.Description != "" {
-							ui.Text(c, t.Description).FontSize(14).TextColor(tk.MutedForeground)
-						}
-					})
-					if t.Action != "" {
-						c.Key("action")
-						button.StyleButton(c, toast.ActionButton(), t.Action, button.ButtonProps{
-							Variant: button.Outline, Size: button.SizeSM,
-						}).MinWidth(0).Shrink(1).Clip()
-					}
-					c.Key("close")
-					close := button.StyleButton(c, toast.CloseButton(), "", button.ButtonProps{
-						Variant: button.Ghost, Size: button.SizeIconSM, Title: "Close toast",
-					}).Shrink(0)
-					closeColor := tk.MutedForeground
-					if close.Hovered() || close.Pressed() {
-						closeColor = tk.Foreground
-					}
-					close.Children(func() { ui.Icon(c, closeIcon).FontSize(14).TextColor(closeColor) })
-				})
-			})
-		}
-	})
+const gap = 12
+
+var stackMotion = &ui.Transition{
+	Animation: ui.Animation{Duration: 500 * time.Millisecond, Ease: ui.CubicBezier(0.22, 1, 0.36, 1)},
+	Pose:      true, Position: true,
 }
 
-func iconFor(kind string, tk *theme.Tokens) (*ui.SVG, ui.Color) {
+var contentMotion = &ui.Transition{
+	Animation: ui.Animation{Duration: 250 * time.Millisecond, Ease: stackMotion.Animation.Ease},
+	Opacity:   true,
+}
+
+type card struct {
+	root ui.Element
+	pose *ui.Signal[stackPose]
+}
+
+type stackPose struct {
+	y, scaleX, scaleY float32
+}
+
+// Host renders the toast viewport; call it once in the view.
+func Host() ui.Element {
+	var cards []*card
+	ui.ToastViewportBase(func(viewport ui.Element) {
+		// Anchor the expanded layout at the bottom. Only the transformed
+		// cards should receive pointer events, not the space above the pile.
+		viewport.Group().HitTest(func(x, y float32, r ui.Rect) bool {
+			for _, c := range cards {
+				b := c.root.Bounds()
+				if x >= b.X && x <= b.X+b.W && y >= b.Y && y <= b.Y+b.H+gap {
+					return true
+				}
+			}
+			return false
+		}).Style(
+			s.Position(s.Absolute), s.Right(16), s.Bottom(16), s.Height(s.Fill),
+			s.Justify(s.End), s.Align(s.End), s.Gap(gap),
+			s.Width(func() s.Length {
+				w := ui.Current().Size().Get().Width
+				return s.Px(max(0, min(384, w-32)))
+			}),
+		)
+		ui.AfterFrame(func() {
+			// A previously hidden toast can reappear behind the others.
+			// Use layout order, not creation order or animated positions.
+			slices.SortFunc(cards, func(a, b *card) int {
+				return cmp.Compare(b.root.LayoutBounds().Y, a.root.LayoutBounds().Y)
+			})
+			for i, c := range cards {
+				front := cards[0].root.LayoutBounds()
+				r := c.root.LayoutBounds()
+				scale := 1 - 0.1*float32(i)
+				c.pose.Set(stackPose{
+					y:      front.Y - r.Y - float32(i)*gap,
+					scaleX: scale, scaleY: scale * front.H / max(1, r.H),
+				})
+			}
+		})
+	}, func(t ui.ToastParts) {
+		tk := theme.TokensOf()
+		c := &card{t.Root, ui.NewSignal(stackPose{scaleX: 1, scaleY: 1})}
+		cards = append(cards, c)
+		ui.OnCleanup(func() {
+			cards = slices.DeleteFunc(cards, func(item *card) bool { return item == c })
+		})
+		t.Root.Style(
+			s.Width(s.Fill), s.MaxWidth(384), s.MinWidth(0), s.NoShrink(true),
+			s.Origin(0.5, 0), s.Y(func() float32 { return c.pose.Get().y }),
+			s.ScaleX(func() float32 { return c.pose.Get().scaleX }), s.ScaleY(func() float32 { return c.pose.Get().scaleY }),
+			s.GroupHover(s.Y(0), s.ScaleX(1), s.ScaleY(1)),
+			s.GroupFocusWithin(s.Y(0), s.ScaleX(1), s.ScaleY(1)),
+			ui.Animate(stackMotion), s.Enter(s.TranslatePercent(0, 150)),
+			s.Radius(tk.Radius*1.8),
+			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
+			s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+			s.BorderWidth(1),
+			s.BorderColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Border })),
+			s.Shadow(
+				s.BoxShadow{Y: 10, Blur: 15, Spread: -3, Color: s.RGBA(0, 0, 0, 0.1)},
+				s.BoxShadow{Y: 4, Blur: 6, Spread: -4, Color: s.RGBA(0, 0, 0, 0.1)},
+			),
+		)
+		icon, color := iconFor(t.Type)
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(16),
+			s.Opacity(func() float32 {
+				if c.pose.Get().scaleX < 1 {
+					return 0
+				}
+				return 1
+			}), s.GroupHover(s.Opacity(1)), s.GroupFocusWithin(s.Opacity(1)), ui.Animate(contentMotion),
+		).Children(func() {
+			if t.Type == "loading" {
+				spinner.Spinner().Style(s.FontSize(16), s.TextColor(color), s.NoShrink(true))
+			} else if icon != nil {
+				ui.Icon(icon).Style(s.FontSize(16), s.TextColor(color), s.NoShrink(true))
+			}
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				if t.Title != "" {
+					ui.Text(t.Title).Style(
+						s.FontSize(14), s.FontWeight(500),
+						s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })),
+					)
+				}
+				if t.Description != "" {
+					ui.Text(t.Description).Style(
+						s.FontSize(14),
+						s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+					)
+				}
+			})
+			if t.Action != "" {
+				button.StyleButton(t.ActionButton(), t.Action, button.ButtonProps{
+					Variant: button.Outline, Size: button.SizeSM,
+				}).Style(s.MinWidth(0), s.Shrink(1), s.Overflow(s.Clip))
+			}
+			closeBtn := button.StyleButton(t.CloseButton(), "", button.ButtonProps{
+				Variant: button.Ghost, Size: button.SizeIconSM, Title: "Close toast",
+			}).Style(s.NoShrink(true))
+			closeBtn.Children(func() {
+				ui.Icon(closeIcon).Style(
+					s.FontSize(14),
+					s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.MutedForeground })),
+					s.GroupHover(s.TextColor(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground }))),
+				)
+			})
+		})
+	})
+	return ui.Element{}
+}
+
+func iconFor(kind string) (*ui.SVG, s.Color) {
+	ink := theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Foreground })
 	switch kind {
 	case "success":
-		return successIcon, tk.Foreground
+		return successIcon, ink
 	case "info":
-		return infoIcon, tk.Foreground
+		return infoIcon, ink
 	case "warning":
-		return warningIcon, tk.Foreground
+		return warningIcon, ink
 	case "error":
-		return errorIcon, tk.Destructive
+		return errorIcon, theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Destructive })
 	default:
-		return nil, tk.Foreground
+		return nil, ink
 	}
 }

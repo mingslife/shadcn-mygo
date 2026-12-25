@@ -6,16 +6,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 func TestClickTogglesTrack(t *testing.T) {
-	on := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Switch(c, &on, Props{Title: "Airplane Mode"})
+	on := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Switch(on, Props{Title: "Airplane Mode"})
 		})
 	}, 320, 200)
 	info, ok := tt.AccessByRole(ui.RoleSwitch, "Airplane Mode")
@@ -26,16 +27,15 @@ func TestClickTogglesTrack(t *testing.T) {
 	if b.W != 32 {
 		t.Errorf("track width = %v, want 32", b.W)
 	}
-	tt.Press(b.X+b.W/2, b.Y+b.H/2)
-	tt.Release(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	tt.Advance(time.Second)
-	if !on {
+	if !on.Peek() {
 		t.Fatal("click did not toggle")
 	}
 	img := tt.Image()
 	s := float32(img.Bounds().Dx()) / 320
 	px := img.RGBAAt(int((b.X+3)*s), int((b.Y+b.H/2)*s))
-	got := ui.RGB(px.R, px.G, px.B)
+	got := style.RGB(px.R, px.G, px.B)
 	want := theme.Light().Primary
 	d := func(x, y uint8) bool { v := int(x) - int(y); return v >= -2 && v <= 2 }
 	if !d(got.R, want.R) || !d(got.G, want.G) || !d(got.B, want.B) {
@@ -49,11 +49,12 @@ func TestThumbInsets(t *testing.T) {
 			for _, on := range []bool{false, true} {
 				t.Run(fmt.Sprintf("size=%d/direction=%d/on=%v", size, direction, on), func(t *testing.T) {
 					tokens := theme.Dark()
-					tt := ui.NewTester(func(c *ui.Context) {
-						theme.Apply(c)
-						theme.WithTokens(c, tokens, func() {
-							ui.Column(c).Direction(direction).Fill().Center().Background(tokens.Background).Children(func() {
-								Switch(c, &on, Props{Size: size, Title: "Switch"})
+					onSig := ui.NewSignal(on)
+					tt := ui.NewTester(func() {
+						theme.Apply()
+						theme.WithTokens(tokens, func() {
+							ui.Column().Direction(direction).Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Background(tokens.Background)).Children(func() {
+								Switch(onSig, Props{Size: size, Title: "Switch"})
 							})
 						})
 					}, 160, 100)
@@ -85,7 +86,7 @@ func TestThumbInsets(t *testing.T) {
 					}
 					left := float32(first)/scale - r.X
 					right := r.X + r.W - float32(last+1)/scale
-					if left < 0.5 || right < 0.5 {
+					if left < 1 || right < 1 {
 						t.Fatalf("thumb touches or crosses edge: left=%v right=%v track=%+v", left, right, r)
 					}
 					wantLeft := on == (direction == ui.RightToLeft)

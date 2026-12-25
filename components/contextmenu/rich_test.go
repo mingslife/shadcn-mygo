@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -12,50 +13,48 @@ import (
 // heading, which the tests below press in turn.
 type rich struct {
 	tt        *ui.Tester
-	open      bool
-	tools     bool
-	bookmarks bool
-	person    int
+	open      *ui.Signal[bool]
+	tools     *ui.Signal[bool]
+	bookmarks *ui.Signal[bool]
+	person    *ui.Signal[int]
 	chosen    string
 }
 
 func newRich(t *testing.T) *rich {
 	t.Helper()
-	h := &rich{bookmarks: true}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		tk := theme.TokensOf(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			area := ui.Box(c).Width(320).Height(140).Border(1, tk.Border)
-			Area(c, area, &h.open, Props{Width: 224}, func() {
-				choose := func(label string, got bool) {
-					if got {
-						h.chosen, h.open = label, false
-					}
+	h := &rich{
+		open:      ui.NewSignal(false),
+		tools:     ui.NewSignal(false),
+		bookmarks: ui.NewSignal(true),
+		person:    ui.NewSignal(0),
+	}
+	h.tt = ui.NewTester(func() {
+		theme.Apply()
+		tk := theme.TokensOf()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			area := ui.Box().Style(s.Width(320), s.Height(140), s.BorderWidth(1), s.BorderColor(tk.Border))
+			Area(area, h.open, Props{Width: 224}, func() {
+				choose := func(label string) {
+					h.chosen = label
+					h.open.Set(false)
 				}
-				if _, ok := Item(c, "Back", ItemProps{Shortcut: "⌘["}); ok {
-					choose("Back", true)
-				}
-				if _, ok := Item(c, "Forward", ItemProps{Shortcut: "⌘]", Disabled: true}); ok {
-					choose("Forward", true)
-				}
-				SubMenu(c, "More Tools", &h.tools, func() {
-					if _, ok := Item(c, "Save Page…", ItemProps{Shortcut: "⌘S"}); ok {
-						choose("Save Page…", true)
-					}
-					if _, ok := Item(c, "Delete", ItemProps{Destructive: true}); ok {
-						choose("Delete", true)
-					}
+				Item("Back", ItemProps{Shortcut: "⌘["}).OnClick(func() { choose("Back") })
+				Item("Forward", ItemProps{Shortcut: "⌘]", Disabled: true}).OnClick(func() { choose("Forward") })
+				SubMenu("More Tools", h.tools, func() {
+					Item("Save Page…", ItemProps{Shortcut: "⌘S"}).OnClick(func() { choose("Save Page…") })
+					Item("Delete", ItemProps{Destructive: true}).OnClick(func() { choose("Delete") })
 				})
-				Separator(c)
-				if _, ok := CheckItem(c, "Show Bookmarks", h.bookmarks); ok {
-					h.bookmarks = !h.bookmarks
-				}
-				Label(c, "People")
+				Separator()
+				CheckItem("Show Bookmarks", h.bookmarks).OnClick(func() {
+					h.bookmarks.Set(!h.bookmarks.Peek())
+				})
+				Label("People")
 				for i, name := range []string{"Pedro Duarte", "Colm Tuite"} {
-					if _, ok := RadioItem(c, name, h.person == i); ok {
-						h.person, h.open = i, false
-					}
+					idx := i
+					RadioItem(name, func() bool { return h.person.Get() == idx }).OnClick(func() {
+						h.person.Set(idx)
+						h.open.Set(false)
+					})
 				}
 			})
 		})
@@ -66,7 +65,7 @@ func newRich(t *testing.T) *rich {
 // The shortcuts show at the right of their items.
 func TestShortcutsShown(t *testing.T) {
 	h := newRich(t)
-	h.tt.RightClickAt(60, 60)
+	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	back, ok := h.tt.Find("Back")
@@ -85,7 +84,7 @@ func TestShortcutsShown(t *testing.T) {
 // A disabled item reports nothing.
 func TestDisabledItem(t *testing.T) {
 	h := newRich(t)
-	h.tt.RightClickAt(60, 60)
+	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	if err := h.tt.Click("Forward"); err != nil {
@@ -94,7 +93,7 @@ func TestDisabledItem(t *testing.T) {
 	if h.chosen != "" {
 		t.Errorf("a disabled item reported %q", h.chosen)
 	}
-	if !h.open {
+	if !h.open.Peek() {
 		t.Error("a disabled item closed the menu")
 	}
 }
@@ -102,7 +101,7 @@ func TestDisabledItem(t *testing.T) {
 // The submenu opens to the right of its row, on hover or on a click.
 func TestSubMenu(t *testing.T) {
 	h := newRich(t)
-	h.tt.RightClickAt(60, 60)
+	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	row, ok := h.tt.Find("More Tools")
@@ -115,14 +114,14 @@ func TestSubMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	if h.tools {
+	if h.tools.Peek() {
 		t.Fatal("clicking the hover-open row did not close the submenu")
 	}
 	if err := h.tt.Click("More Tools"); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	if !h.tools {
+	if !h.tools.Peek() {
 		t.Fatal("clicking the row again did not open the submenu")
 	}
 	sub, ok := h.tt.Find("Save Page…")
@@ -144,13 +143,13 @@ func TestSubMenu(t *testing.T) {
 // Checkable items toggle, and their check sits at the right.
 func TestCheckItems(t *testing.T) {
 	h := newRich(t)
-	h.tt.RightClickAt(60, 60)
+	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	if err := h.tt.Click("Show Bookmarks"); err != nil {
 		t.Fatal(err)
 	}
-	if h.bookmarks {
+	if h.bookmarks.Peek() {
 		t.Error("the checkable item did not toggle")
 	}
 	label, ok := h.tt.Find("Show Bookmarks")
@@ -169,16 +168,16 @@ func TestCheckItems(t *testing.T) {
 // Choosing a person closes the menu, as a menu item does.
 func TestPersonChooses(t *testing.T) {
 	h := newRich(t)
-	h.tt.RightClickAt(60, 60)
+	h.tt.RightClickAt(ui.Point{X: 60, Y: 60})
 	h.tt.Advance(50 * time.Millisecond)
 	h.tt.Frame()
 	if err := h.tt.Click("Colm Tuite"); err != nil {
 		t.Fatal(err)
 	}
-	if h.person != 1 {
-		t.Errorf("chose person %d, want 1", h.person)
+	if h.person.Peek() != 1 {
+		t.Errorf("chose person %d, want 1", h.person.Peek())
 	}
-	if h.open {
+	if h.open.Peek() {
 		t.Error("the menu stayed open after choosing a person")
 	}
 }

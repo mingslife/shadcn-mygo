@@ -3,6 +3,7 @@ package chart
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -19,10 +20,10 @@ func series() []Series {
 
 // The bar plot draws its axis labels and paints its series colors.
 func TestBarDraws(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Bar(c, months, series(), Props{Grid: true, Axis: true})
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			Bar(months, series(), Props{Grid: true, Axis: true})
 		})
 	}, 480, 300)
 	// No y-axis value labels, as the docs' CartesianGrid demos.
@@ -38,10 +39,10 @@ func TestBarDraws(t *testing.T) {
 
 // The area plot strokes its lines and fills under them.
 func TestAreaDraws(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Area(c, months, series(), Props{Grid: true, Axis: true})
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			Area(months, series(), Props{Grid: true, Axis: true})
 		})
 	}, 480, 300)
 	if !tt.HasText("Feb") {
@@ -60,10 +61,10 @@ func TestDonutDraws(t *testing.T) {
 		{Label: "Safari", Value: 200, Color: tk.Chart[1]},
 		{Label: "Firefox", Value: 187, Color: tk.Chart[2]},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Donut(c, slices, "662", "Visitors")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			Donut(slices, "662", "Visitors")
 		})
 	}, 320, 300)
 	if !tt.HasText("662") || !tt.HasText("Visitors") {
@@ -77,7 +78,7 @@ func TestDonutDraws(t *testing.T) {
 }
 
 // paintsColor reports whether some pixel is close to c.
-func paintsColor(tt *ui.Tester, c ui.Color) bool {
+func paintsColor(tt *ui.Tester, c style.Color) bool {
 	img := tt.Image()
 	b := img.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y += 2 {

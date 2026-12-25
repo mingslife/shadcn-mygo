@@ -3,6 +3,7 @@
 package label
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -13,11 +14,11 @@ type Props struct {
 }
 
 // Label draws text as a control's label.
-func Label(c *ui.Context, text string, p Props) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Text(c, text).FontSize(14).FontWeight(500).TextColor(tk.Foreground)
+func Label(text string, p Props) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Text(text).Style(s.FontSize(14), s.FixedLineHeight(14), s.FontWeight(500), s.TextColor(tk.Foreground))
 	if p.Disabled {
-		e.Opacity(0.5)
+		e.Style(s.Opacity(0.5))
 	}
 	return e
 }

@@ -3,6 +3,7 @@
 package empty
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -17,25 +18,23 @@ type Props struct {
 }
 
 // Empty draws the empty state, with an optional action row in content.
-func Empty(c *ui.Context, p Props, content func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Column(c).Center().Gap(16).Padding(24).Radius(tk.Radius + 2).
-		BorderWidth(1).BorderStyle(ui.BorderDashed).BorderColor(tk.Border).
-		Shrink(0)
+func Empty(p Props, content func()) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Column().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(24), s.Radius(tk.Radius+2), s.BorderWidth(1), s.BorderStyle(s.Dashed), s.BorderColor(tk.Border), s.NoShrink(true))
 	e.Children(func() {
-		ui.Column(c).Center().Gap(8).Children(func() {
+		ui.Column().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 			if p.Icon != nil {
-				ui.Icon(c, p.Icon).FontSize(32).TextColor(tk.MutedForeground)
+				ui.Icon(p.Icon).Style(s.FontSize(32), s.TextColor(tk.MutedForeground))
 			}
 			if p.Title != "" {
-				ui.Text(c, p.Title).FontSize(18).FontWeight(500).TextColor(tk.Foreground)
+				ui.Text(p.Title).Style(s.FontSize(18), s.FontWeight(500), s.TextColor(tk.Foreground))
 			}
 			if p.Description != "" {
-				ui.Text(c, p.Description).FontSize(14).TextColor(tk.MutedForeground)
+				ui.Text(p.Description).Style(s.FontSize(14), s.TextColor(tk.MutedForeground))
 			}
 		})
 		if content != nil {
-			ui.Row(c).Gap(8).Center().Children(content)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(content)
 		}
 	})
 	return e
@@ -43,14 +42,13 @@ func Empty(c *ui.Context, p Props, content func()) ui.Element {
 
 // Root centers an empty state's header and content without adding a border.
 // The returned element can be styled with ordinary MyGo modifiers.
-func Root(c *ui.Context, children func()) ui.Element {
-	return ui.Column(c).FillWidth().Center().Gap(16).Padding(24).
-		Radius(theme.TokensOf(c).Radius+4).Children(children)
+func Root(children func()) ui.Element {
+	return ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(24), s.Radius(theme.TokensOf().Radius+4)).Children(children)
 }
 
 // Header stacks the optional media, title and description.
-func Header(c *ui.Context, children func()) ui.Element {
-	return ui.Column(c).FillWidth().MaxWidth(384).Center().Gap(8).Children(children)
+func Header(children func()) ui.Element {
+	return ui.Column().Style(s.Width(s.Fill), s.MaxWidth(384), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(children)
 }
 
 type MediaVariant uint8
@@ -61,29 +59,30 @@ const (
 )
 
 // Media draws an unstyled media slot or a muted 32-DIP tile for an icon.
-func Media(c *ui.Context, variant MediaVariant, children func()) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Center().Shrink(0).Margin(0, 0, 8, 0)
+func Media(variant MediaVariant, children func()) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Margin(0, 0, 8, 0))
 	if variant == MediaIcon {
-		e.Size(32, 32).Radius(tk.Radius).Background(tk.Muted).
-			FontSize(16).TextColor(tk.Foreground)
+		e.Style(
+			s.Width(32), s.Height(32),
+			s.Radius(tk.Radius), s.Background(tk.Muted),
+			s.FontSize(16), s.TextColor(tk.Foreground),
+		)
 	}
 	return e.Children(children)
 }
 
 // Title draws the empty state's heading.
-func Title(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(14).FontWeight(500).TextAlign(ui.Center).
-		TextColor(theme.TokensOf(c).Foreground)
+func Title(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(14), s.FontWeight(500), s.TextAlign(s.Center), s.TextColor(theme.TokensOf().Foreground))
 }
 
 // Description draws centered explanatory text.
-func Description(c *ui.Context, text string) ui.Element {
-	return ui.Text(c, text).FontSize(14).LineHeight(1.625).TextAlign(ui.Center).
-		TextColor(theme.TokensOf(c).MutedForeground)
+func Description(text string) ui.Element {
+	return ui.Text(text).Style(s.FontSize(14), s.LineHeight(1.625), s.TextAlign(s.Center), s.TextColor(theme.TokensOf().MutedForeground))
 }
 
 // Content stacks actions, inputs or links below the header.
-func Content(c *ui.Context, children func()) ui.Element {
-	return ui.Column(c).FillWidth().MaxWidth(384).Center().Gap(10).Children(children)
+func Content(children func()) ui.Element {
+	return ui.Column().Style(s.Width(s.Fill), s.MaxWidth(384), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(children)
 }

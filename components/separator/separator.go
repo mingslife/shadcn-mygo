@@ -3,6 +3,7 @@
 package separator
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -17,15 +18,15 @@ const (
 
 // Separator draws the rule: horizontal fills the width, vertical stretches
 // to the row's height.
-func Separator(c *ui.Context, orientation Orientation) ui.Element {
-	tk := theme.TokensOf(c)
-	e := ui.Box(c).Background(tk.Border).Role(ui.RoleSeparator).Shrink(0)
+func Separator(orientation Orientation) ui.Element {
+	tk := theme.TokensOf()
+	e := ui.Box().Style(s.Background(tk.Border), s.NoShrink(true)).Role(ui.RoleSeparator)
 	if orientation == Vertical {
-		e.Width(1).AlignSelf(ui.Stretch)
+		e.Style(s.Width(1), s.AlignSelf(s.Stretch))
 	} else {
-		// FillWidth, not Fill: a percentage height in an auto-height column
+		// Fill width, not height: a percentage height in an auto-height column
 		// resolves against the whole column and swallows it.
-		e.Height(1).FillWidth()
+		e.Style(s.Height(1), s.Width(s.Fill))
 	}
 	return e
 }

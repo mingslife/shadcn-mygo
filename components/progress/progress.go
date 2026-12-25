@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -26,15 +27,15 @@ type Props struct {
 }
 
 // Progress draws the bar at value percent (0..100). Width comes from the
-// caller (FillWidth or Width); the track is 4 DIPs tall, as h-1.
-func Progress(c *ui.Context, value float64) ui.Element {
-	tk := theme.TokensOf(c)
+// caller (s.Width(s.Fill) or s.Width(...)); the track is 4 DIPs tall, as h-1.
+func Progress(value float64) ui.Element {
+	tk := theme.TokensOf()
 	v := float32(max(0, min(100, value)))
-	track := ui.Box(c).Height(4).Radius(999).Background(tk.Muted).Shrink(0).
-		Clip().Role(ui.RoleProgress).Range(0, 100, float64(v))
+	track := ui.Box().Style(
+		s.Height(4), s.Radius(999), s.Background(tk.Muted), s.NoShrink(true), s.Overflow(s.Clip),
+	).Role(ui.RoleProgress).Range(0, 100, float64(v))
 	track.Children(func() {
-		bar := ui.Box(c).FillHeight().Background(tk.Primary)
-		bar.WidthPercent(bar.AnimateTo("v", v, fill))
+		ui.Box().Style(s.Height(s.Fill), s.Background(tk.Primary), s.Width(s.Percent(v)))
 	})
 	return track
 }
@@ -42,33 +43,33 @@ func Progress(c *ui.Context, value float64) ui.Element {
 // With draws the bar with a label row above it: the label at the start and,
 // when ShowValue is set, the percentage at the end, as the docs'
 // ProgressLabel and ProgressValue children.
-func With(c *ui.Context, value float64, p Props) ui.Element {
-	tk := theme.TokensOf(c)
+func With(value float64, p Props) ui.Element {
+	tk := theme.TokensOf()
 	if p.Label == "" && !p.ShowValue {
-		return Progress(c, value)
+		return Progress(value)
 	}
-	e := ui.Column(c).Gap(12).FillWidth()
+	e := ui.Column().Style(s.Gap(12), s.Width(s.Fill))
 	if p.Label != "" {
 		e.Label(p.Label)
 	}
 	e.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).FillWidth().Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 			if p.Label != "" {
-				ui.Text(c, p.Label).FontSize(14).FontWeight(500).TextColor(tk.Foreground)
+				ui.Text(p.Label).Style(s.FontSize(14), s.FontWeight(500), s.TextColor(tk.Foreground))
 			}
 			if p.ShowValue {
 				text := p.ValueText
 				if text == "" {
 					text = strconv.Itoa(int(math.Round(value))) + "%"
 				}
-				ui.Text(c, text).FontSize(14).TextColor(tk.MutedForeground).MarginStart(ui.Auto)
+				ui.Text(text).Style(s.FontSize(14), s.TextColor(tk.MutedForeground), s.MarginStart(s.AutoMargin))
 			}
 		})
-		bar := Progress(c, value)
+		bar := Progress(value)
 		if p.Label != "" {
 			bar.Label(p.Label)
 		}
-		bar.FillWidth()
+		bar.Style(s.Width(s.Fill))
 	})
 	return e
 }

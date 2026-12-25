@@ -4,25 +4,26 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
 
 // Opening one menu closes the others: a menu bar shows one at a time.
 func TestOneMenuAtATime(t *testing.T) {
-	file, edit := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Bar(c, []Menu{
-				{Title: "File", Open: &file, Content: func() {
+	file, edit := ui.NewSignal(false), ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Bar([]Menu{
+				{Title: "File", Open: file, Content: func() {
 					// A chosen item closes the menu, as shadcn's does.
-					if _, chosen := Item(c, "New Tab", ItemProps{Shortcut: "⌘T"}); chosen {
-						file = false
-					}
+					Item("New Tab", ItemProps{Shortcut: "⌘T"}).OnClick(func() {
+						file.Set(false)
+					})
 				}},
-				{Title: "Edit", Open: &edit, Content: func() {
-					Item(c, "Undo", ItemProps{Shortcut: "⌘Z"})
+				{Title: "Edit", Open: edit, Content: func() {
+					Item("Undo", ItemProps{Shortcut: "⌘Z"})
 				}},
 			})
 		})
@@ -30,31 +31,29 @@ func TestOneMenuAtATime(t *testing.T) {
 	if err := tt.Click("File"); err != nil {
 		t.Fatal(err)
 	}
-	if !file || edit {
-		t.Fatalf("File opened=%v, Edit opened=%v; want only File", file, edit)
+	if !file.Peek() || edit.Peek() {
+		t.Fatalf("File opened=%v, Edit opened=%v; want only File", file.Peek(), edit.Peek())
 	}
 	if !tt.HasText("New Tab") || tt.HasText("Undo") {
 		t.Error("the File menu's items are not the ones shown")
 	}
-	// The Edit title is behind the File panel; a press on the panel's own row
-	// would choose it, so close first and then open Edit.
 	if err := tt.Click("New Tab"); err != nil {
 		t.Fatal(err)
 	}
-	if file {
+	if file.Peek() {
 		t.Error("choosing an item closed nothing")
 	}
 }
 
 // A menu of the bar opens below its title and closes on a second click.
 func TestToggles(t *testing.T) {
-	file := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			Bar(c, []Menu{
-				{Title: "File", Open: &file, Content: func() {
-					Item(c, "New Tab", ItemProps{})
+	file := ui.NewSignal(false)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			Bar([]Menu{
+				{Title: "File", Open: file, Content: func() {
+					Item("New Tab", ItemProps{})
 				}},
 			})
 		})
@@ -76,7 +75,7 @@ func TestToggles(t *testing.T) {
 	if err := tt.Click("File"); err != nil {
 		t.Fatal(err)
 	}
-	if file {
+	if file.Peek() {
 		t.Error("a second click on the title did not close the menu")
 	}
 }
@@ -84,13 +83,13 @@ func TestToggles(t *testing.T) {
 // The menubar's check sits before its label, in the indent, as
 // MenubarCheckboxItem; a plain item's label starts at the row's padding.
 func TestLeadingCheck(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			Bar(c, []Menu{{Title: "View", Open: &open, Content: func() {
-				CheckItem(c, "Full URLs", true)
-				Item(c, "Reload", ItemProps{Inset: true})
+	open := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			Bar([]Menu{{Title: "View", Open: open, Content: func() {
+				CheckItem("Full URLs", true)
+				Item("Reload", ItemProps{Inset: true})
 			}}})
 		})
 	}, 400, 300)
@@ -112,16 +111,17 @@ func TestLeadingCheck(t *testing.T) {
 
 // RadioItem picks exclusively and reports the click.
 func TestRadioPick(t *testing.T) {
-	open := true
-	picked := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			Bar(c, []Menu{{Title: "Profiles", Open: &open, Content: func() {
+	open := ui.NewSignal(true)
+	picked := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			Bar([]Menu{{Title: "Profiles", Open: open, Content: func() {
 				for _, p := range []string{"Andy", "Benoit"} {
-					if _, ok := RadioItem(c, p, picked == p, ItemProps{}); ok {
-						picked = p
-					}
+					name := p
+					RadioItem(name, func() bool { return picked.Get() == name }, ItemProps{}).OnClick(func() {
+						picked.Set(name)
+					})
 				}
 			}}})
 		})
@@ -131,7 +131,7 @@ func TestRadioPick(t *testing.T) {
 	if err := tt.Click("Andy"); err != nil {
 		t.Fatal(err)
 	}
-	if picked != "Andy" {
-		t.Fatalf("picked=%q", picked)
+	if picked.Peek() != "Andy" {
+		t.Fatalf("picked=%q", picked.Peek())
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -19,11 +20,11 @@ func boundsOf(t *testing.T, tt *ui.Tester, name string) ui.Rect {
 }
 
 func TestAutoGrowsWithContent(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Textarea(c, &value, Props{Placeholder: "grow"}).Width(240).Label("grow")
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Textarea(value, Props{Placeholder: "grow"}).Style(s.Width(240)).Label("grow")
 		})
 	}, 320, 260)
 	before := boundsOf(t, tt, "grow").H
@@ -37,11 +38,11 @@ func TestAutoGrowsWithContent(t *testing.T) {
 }
 
 func TestFixedHeightStays(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Textarea(c, &value, Props{Height: 120}).Width(240).Label("fixed")
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Textarea(value, Props{Height: 120}).Style(s.Width(240)).Label("fixed")
 		})
 	}, 320, 260)
 	if h := boundsOf(t, tt, "fixed").H; h != 120 {
@@ -56,11 +57,11 @@ func TestFixedHeightStays(t *testing.T) {
 }
 
 func TestMaxRowsCapsGrowth(t *testing.T) {
-	value := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Apply(c)
-		ui.Column(c).Fill().Center().Children(func() {
-			Textarea(c, &value, Props{MinRows: 2, MaxRows: 4}).Width(240).Label("capped")
+	value := ui.NewSignal("")
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Textarea(value, Props{MinRows: 2, MaxRows: 4}).Style(s.Width(240)).Label("capped")
 		})
 	}, 320, 300)
 	tt.Key(0, ui.KeyTab)
