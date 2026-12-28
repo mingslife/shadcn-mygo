@@ -8,13 +8,18 @@
 
 English | [中文](README.zh.md)
 
-shadcn/ui, ported to Go for [MyGo](https://github.com/egoist/mygo)'s native UI.
+[shadcn/ui](https://github.com/shadcn-ui/ui), ported to Go for [MyGo](https://github.com/egoist/mygo)'s native UI.
 
 Beautifully designed, accessible components with thoughtful defaults — drawn on the GPU by MyGo, with no HTML, no JavaScript and no webview. Each component follows the shadcn/ui `new-york-v4` design (variants, sizes, spacing, semantic tokens) and is written in plain Go.
+
+> This is not only a component library, but also a way to build your component library.
+
+Documentation and live examples: **https://shadcn-mygo.com**
 
 ## Features
 
 - **65 components** covering shadcn/ui's form, display, navigation, overlay and layout primitives.
+- **AI Elements**: a rich set of AI Elements patterns — chat, message scroller, prompt input, chain of thought, tool calls, terminal, file tree and more — to build AI agent apps quickly.
 - **Signal-based API**: components are ordinary Go functions returning `ui.Element`. State lives in `ui.Signal` values (`ui.NewSignal`), events are callbacks (`.OnClick`), and styles are declarative attributes from `github.com/egoist/mygo/style`.
 - **Two import styles**: one facade package (`components`) with every component, and small per-component packages when you prefer aliased imports.
 - **Semantic theme tokens**: `theme` converts shadcn's OKLCH CSS variables into `s.Color` values; light and dark token sets follow the system appearance automatically.
@@ -31,6 +36,8 @@ Beautifully designed, accessible components with thoughtful defaults — drawn o
 ```bash
 go get github.com/mingslife/shadcn-mygo
 ```
+
+Or copy individual components into your project with the CLI, so you can own and customize them — see [Add components with the CLI](#add-components-with-the-cli).
 
 ## Quick start
 
@@ -117,6 +124,32 @@ func view() {
 	btn.Button("Save", btn.ButtonProps{Variant: btn.Outline, Size: btn.SizeSM})
 }
 ```
+
+## Add components with the CLI
+
+Instead of depending on the whole library, copy individual components into your project under `pkg/` and customize them freely:
+
+```bash
+go install github.com/mingslife/shadcn-mygo/cmd/shadcn-mygo@latest
+shadcn-mygo add buttongroup
+```
+
+Or run it without installing:
+
+```bash
+go run github.com/mingslife/shadcn-mygo/cmd/shadcn-mygo@latest add buttongroup
+```
+
+Sources are downloaded from this repository's `main` branch, together with the packages they depend on:
+
+```
+pkg/components/buttongroup/
+pkg/components/button/          # pulled in as a dependency of buttongroup
+pkg/theme/
+pkg/viewport/
+```
+
+Imports are rewritten to your module's `pkg/` path, and the copied files are plain Go source you can edit in place. Existing files are left untouched unless you confirm overwriting.
 
 ## State and events
 
@@ -212,4 +245,4 @@ The components' demos and documentation live in the sibling `shadcn-mygo-website
 ## Acknowledgements
 
 - [shadcn/ui](https://ui.shadcn.com) by shadcn — design, tokens, component APIs and documentation.
-- [MyGo](https://github.com/egoist/mygo) by egoist — the GPU-accelerated Go UI toolkit this library is built on.
+- [MyGo](https://mygo.run) by egoist — the GPU-accelerated Go UI toolkit this library is built on.
