@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	btn "github.com/mingslife/shadcn-mygo/components/button"
+	"github.com/mingslife/shadcn-mygo/components/direction"
 	"github.com/mingslife/shadcn-mygo/components/internal/modal"
 	"github.com/mingslife/shadcn-mygo/theme"
 )
@@ -61,7 +62,6 @@ func SlideUnpadded(open *ui.Signal[bool], p Props, content func()) {
 func slide(open *ui.Signal[bool], p Props, unpadded bool, content func()) {
 	c := ui.Current()
 	sz := c.Size()
-	left, right := s.Start, s.End
 	// size is the panel's extent along its axis, capped to the window as it is
 	// laid out.
 	sizeFn := func() float32 {
@@ -84,6 +84,12 @@ func slide(open *ui.Signal[bool], p Props, unpadded bool, content func()) {
 		return min(size, dim)
 	}
 	modal.Show(open, slideDuration, func(panel ui.Element, away func() float32) {
+		// Side names a physical edge, while AlignSelf is logical: swap it right
+		// to left.
+		left, right := s.Start, s.End
+		if direction.RTL() {
+			left, right = s.End, s.Start
+		}
 		attrs := []s.Attr{
 			s.Gap(16),
 			s.Background(theme.Adaptive(func(t *theme.Tokens) s.Color { return t.Popover })),
