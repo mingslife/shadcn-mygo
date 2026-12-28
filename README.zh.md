@@ -29,7 +29,7 @@
 ## 环境要求
 
 - Go **1.27.3** 及以上
-- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.14**（作为依赖自动引入）
+- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.17**（作为依赖自动引入）
 
 ## 安装
 

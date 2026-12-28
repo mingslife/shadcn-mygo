@@ -29,7 +29,7 @@ Documentation and live examples: **https://shadcn-mygo.com**
 ## Requirements
 
 - Go **1.27.3** or later
-- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.14** (pulled in automatically as a dependency)
+- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.17** (pulled in automatically as a dependency)
 
 ## Installation
 
