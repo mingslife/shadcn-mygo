@@ -8,13 +8,18 @@
 
 [English](README.md) | 中文
 
-将 shadcn/ui 移植到 Go，基于 [MyGo](https://github.com/egoist/mygo) 原生 UI 绘制。
+将 [shadcn/ui](https://github.com/shadcn-ui/ui) 移植到 Go，基于 [MyGo](https://github.com/egoist/mygo) 原生 UI 绘制。
 
 这是一套精心设计、兼顾可访问性的组件，默认样式考究——由 MyGo 直接 GPU 绘制，没有 HTML、没有 JavaScript、没有 WebView。每个组件都遵循 shadcn/ui 的 `new-york-v4` 设计（变体、尺寸、间距、语义 token），并用纯 Go 编写。
+
+> 这不仅是一个组件库，更是一种构建你自己组件库的方式。
+
+文档与在线示例：**https://shadcn-mygo.com**
 
 ## 特性
 
 - **65 个组件**，覆盖 shadcn/ui 的表单、展示、导航、浮层与布局基础件。
+- **AI Elements**：内置丰富的 AI Elements 组件——对话、消息滚动、提示输入、思维链、工具调用、终端、文件树等，可快速搭建你的 AI Agent 应用。
 - **信号式 API**：组件就是返回 `ui.Element` 的普通 Go 函数。状态保存在 `ui.Signal`（`ui.NewSignal`）中，事件用回调（`.OnClick`）注册，样式用 `github.com/egoist/mygo/style` 的声明式属性设置。
 - **两种导入方式**：可以用统一门面包 `components` 一次导入全部组件，也可以按需导入单个组件包并使用短别名。
 - **语义主题 token**：`theme` 把 shadcn 的 OKLCH CSS 变量转换为 `s.Color`；明暗两套 token 自动跟随系统外观。
@@ -24,13 +29,15 @@
 ## 环境要求
 
 - Go **1.27.3** 及以上
-- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.14**（作为依赖自动引入）
+- [MyGo](https://github.com/egoist/mygo) **v1.0.0-beta.17**（作为依赖自动引入）
 
 ## 安装
 
 ```bash
 go get github.com/mingslife/shadcn-mygo
 ```
+
+也可以用 CLI 把单个组件复制到自己的项目中，自行拥有并定制它们——见 [通过 CLI 添加组件](#通过-cli-添加组件)。
 
 ## 快速开始
 
@@ -117,6 +124,32 @@ func view() {
 	btn.Button("Save", btn.ButtonProps{Variant: btn.Outline, Size: btn.SizeSM})
 }
 ```
+
+## 通过 CLI 添加组件
+
+如果不想完整引入整个库，可以用 CLI 把单个组件复制到项目的 `pkg/` 目录下，自由定制：
+
+```bash
+go install github.com/mingslife/shadcn-mygo/cmd/shadcn-mygo@latest
+shadcn-mygo add buttongroup
+```
+
+也可以不安装直接运行：
+
+```bash
+go run github.com/mingslife/shadcn-mygo/cmd/shadcn-mygo@latest add buttongroup
+```
+
+它会从本仓库 `main` 分支下载源码，并附带所依赖的包：
+
+```
+pkg/components/buttongroup/
+pkg/components/button/          # 作为 buttongroup 的依赖自动带入
+pkg/theme/
+pkg/viewport/
+```
+
+导入路径会被改写为你模块的 `pkg/` 路径，复制出的文件是普通 Go 源码，可就地修改。已存在的文件会先询问是否覆盖，默认不覆盖。
 
 ## 状态与事件
 
@@ -212,4 +245,4 @@ go vet ./...
 ## 致谢
 
 - [shadcn/ui](https://ui.shadcn.com)（作者 shadcn）——设计、token、组件 API 与文档。
-- [MyGo](https://github.com/egoist/mygo)（作者 egoist）——本库所依赖的 GPU 加速 Go UI 工具包。
+- [MyGo](https://mygo.run)（作者 egoist）——本库所依赖的 GPU 加速 Go UI 工具包。
